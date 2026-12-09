@@ -69,6 +69,8 @@
     {id:'fund',name:'Eco Fund',rarity:'repeat',repeatable:true,color:'#b8f04a',text:'+60 EC at the start of each shift. Stacks.'}
   ];
 
+  const PERK_ICON={golden:'gcan',magnet:'gear',pulse:'bottle',goldentrash:'gcan',paper:'news',wildlife:'bird',circular:'tin',ewaste:'battery',pride:'sheet',tidy:'bag',fund:'gnews'};
+
   const WATER = [['#6f7b66','#5d6b58'],['#3f8f98','#2f7f8a'],['#2c8fb8','#1f7aa3'],['#2ba9d6','#1b8fc0']];
   const GRASS = [
     ['#7a6a48','#6b5a3c','#55462e'],
@@ -102,7 +104,7 @@
     riverMask:null,murk:null,vignette:null,
     docks:{},flags:{},icons:{},
     trash:{},trashSel:{},trashDim:{},golden:null,
-    wildlife:{},fx:{}
+    wildlife:{},fx:{},ui:{},num:{}
   };
 
   let assetsReady = false;
@@ -134,6 +136,7 @@
   }
 
   async function loadAll() {
+    try { await Promise.all([document.fonts.load('600 20px Fredoka'),document.fonts.load('700 20px Fredoka'),document.fonts.load('500 16px Rubik')]); } catch(e) {}
     for (let i=1;i<=4;i++) {
       const s=IMG.stages[i];
       s.bg=await loadImg(`stages/stage${i}/bg_still.png`);
@@ -158,7 +161,7 @@
     IMG.docks.ewaste ||= IMG.docks.gold ? tint(IMG.docks.gold,'#a06cf0',0.42) : null;
     IMG.docks.toxic ||= IMG.docks.gold ? tint(IMG.docks.gold,'#7ed957',0.45) : null;
 
-    for (const id of ['plastic','paper','metal','gold']) {
+    for (const id of ['plastic','paper','metal','glass','ewaste','toxic','gold']) {
       IMG.flags[id]=await loadImg(`flags/flag_${id}_sheet.png`);
     }
     for (const id of ['plastic','paper','metal','glass','ewaste','toxic','gold']) {
@@ -187,6 +190,9 @@
     IMG.fx.poofBad=await loadImg('fx/poof_bad_sheet.png');
     IMG.fx.clickRing=await loadImg('fx/click_ring_sheet.png');
 
+    for(const k of ['green','gold','lime','red','blue']) IMG.ui[k]=await loadImg(`ui/p_${k}.png`);
+    for(const k of ['lime','gold','white','red']) IMG.num[k]=await loadImg(`numbers/sheet_${k}.png`);
+
     assetsReady=true;
     $('loader').classList.add('hidden');
   }
@@ -199,9 +205,18 @@
   const $=id=>document.getElementById(id);
   const CATS=CONFIG.categories;
 
+  let R=1;
   function fit() {
     const s=Math.min(window.innerWidth/W,window.innerHeight/H);
     stageEl.style.transform=`translate(-50%,-50%) scale(${s})`;
+    // Render the canvas at a whole multiple of 1280x720 so text/UI stay sharp on any screen.
+    R=Math.min(3,Math.max(1,Math.ceil(s*(window.devicePixelRatio||1))));
+    if(canvas.width!==W*R) {
+      canvas.width=W*R;
+      canvas.height=H*R;
+    }
+    ctx.setTransform(R,0,0,R,0,0);
+    ctx.imageSmoothingEnabled=false;
   }
   window.addEventListener('resize',fit);
   fit();
@@ -560,9 +575,14 @@
     S.perkOffers.forEach(p=>{
       const b=document.createElement('button');
       b.className=`perk-card ${p.rarity}`;
-      b.style.borderColor=p.color;
+      b.style.setProperty('--perk',p.color);
+      const ic=PERK_ICON[p.id];
+      const art=ic==='bird'
+        ? `<div class="bird-art"></div>`
+        : ic ? `<img src="${ASSET}trash/${ic}.png" alt="">` : `<span>★</span>`;
       b.innerHTML=
         `<div class="perk-rarity">${p.repeatable?'UPGRADE':p.rarity.toUpperCase()}</div>`+
+        `<div class="perk-art" style="box-shadow:inset 0 0 0 2px ${p.color}55">${art}</div>`+
         `<div class="perk-name">${p.name}</div>`+
         `<div class="perk-text">${p.text}</div>`+
         (p.repeatable?`<div class="perk-owned">Owned: ${pc(p.id)}</div>`:'');
@@ -1053,14 +1073,86 @@
     ctx.closePath();
   }
 
+  const PANEL_KEY={'#b8f0a0':'green','#e8b84a':'gold','#b8f04a':'lime','#ffc93c':'gold','#ff7a3a':'red','#ff3b2f':'red'};
+
+  // low-poly 9-slice: 28px corners in the PNG, drawn b px wide
+  function nine(c,img,x,y,w,h,b=12,s=28) {
+    const iw=img.width,ih=img.height,e=0.5;
+    const d=(sx,sy,sw,sh,dx,dy,dw,dh)=>c.drawImage(img,sx,sy,sw,sh,dx,dy,dw,dh);
+    c.imageSmoothingEnabled=true;
+    c.imageSmoothingQuality='high';
+    d(s,s,iw-2*s,ih-2*s,x+b-e,y+b-e,w-2*b+2*e,h-2*b+2*e);
+    d(s,0,iw-2*s,s,x+b-e,y,w-2*b+2*e,b);
+    d(s,ih-s,iw-2*s,s,x+b-e,y+h-b,w-2*b+2*e,b);
+    d(0,s,s,ih-2*s,x,y+b-e,b,h-2*b+2*e);
+    d(iw-s,s,s,ih-2*s,x+w-b,y+b-e,b,h-2*b+2*e);
+    d(0,0,s,s,x,y,b,b);
+    d(iw-s,0,s,s,x+w-b,y,b,b);
+    d(0,ih-s,s,s,x,y+h-b,b,b);
+    d(iw-s,ih-s,s,s,x+w-b,y+h-b,b,b);
+  }
+
+  // Each panel is composed once on its own canvas, so the drop shadow is cast by the whole panel (not by every slice).
+  const panelCache=new Map();
+  function panelCanvas(key,img,w,h) {
+    const k=`${key}|${w}|${h}|${R}`;
+    let c=panelCache.get(k);
+    if(!c) {
+      c=document.createElement('canvas');
+      c.width=Math.ceil(w*R);
+      c.height=Math.ceil(h*R);
+      const cx=c.getContext('2d');
+      cx.setTransform(R,0,0,R,0,0);
+      nine(cx,img,0,0,w,h);
+      panelCache.set(k,c);
+    }
+    return c;
+  }
+
   function panel(x,y,w,h,border) {
-    rr(x,y,w,h,10);
-    ctx.fillStyle='rgba(18,58,38,0.95)';
-    ctx.fill();
-    ctx.lineWidth=3;
-    ctx.strokeStyle=border;
-    rr(x,y,w,h,10);
-    ctx.stroke();
+    const img=IMG.ui[PANEL_KEY[border]||'green'];
+    if(!img) {
+      rr(x,y,w,h,10);
+      ctx.fillStyle='rgba(18,58,38,0.95)';
+      ctx.fill();
+      ctx.lineWidth=3;
+      ctx.strokeStyle=border;
+      ctx.stroke();
+      return;
+    }
+    ctx.save();
+    ctx.shadowColor='rgba(6,20,12,.85)';
+    ctx.shadowOffsetY=4*R;
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.drawImage(panelCanvas(PANEL_KEY[border]||'green',img,w,h),Math.round(x*R),Math.round(y*R));
+    ctx.restore();
+  }
+
+  // faceted number sprites: widths match numbers/metrics.json
+  const NUM_KEYS=['0','1','2','3','4','5','6','7','8','9',',','.','x','+','-','%',':','/'];
+  const NUM_W={',':40,'.':40,':':40,'/':70,'%':124};
+  const NUM_CELL_H=132,NUM_TIGHT=0.86;
+  const numWidth=ch=>(NUM_W[ch]||84);
+  function numText(str,x,y,h,col='white',align='left') {
+    const sheet=IMG.num[col];
+    str=String(str);
+    if(!sheet) { txt(str,x,y+h*0.8,Math.round(h*0.7),'#fff',align); return; }
+    const sc=h/NUM_CELL_H;
+    let total=0;
+    for(const ch of str) if(NUM_KEYS.includes(ch)) total+=numWidth(ch)*NUM_TIGHT*sc;
+    let cx=align==='center'?x-total/2:align==='right'?x-total:x;
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality='high';
+    for(const ch of str) {
+      const i=NUM_KEYS.indexOf(ch);
+      if(i<0) continue;
+      let sx=0;
+      for(let k=0;k<i;k++) sx+=numWidth(NUM_KEYS[k]);
+      const w=numWidth(ch);
+      ctx.drawImage(sheet,sx,0,w,NUM_CELL_H,cx-w*sc*(1-NUM_TIGHT)/2,y,w*sc,h);
+      cx+=w*NUM_TIGHT*sc;
+    }
+    ctx.imageSmoothingEnabled=false;
   }
 
   function bar(x,y,w,h,frac,color) {
@@ -1080,10 +1172,15 @@
     ctx.font=`600 ${size}px "Fredoka","Rubik","Trebuchet MS",sans-serif`;
     ctx.textAlign=align;
     ctx.textBaseline='alphabetic';
+    ctx.lineJoin='round';
+    ctx.miterLimit=2;
+    x=Math.round(x);
+    y=Math.round(y);
 
-    if(stroke) {
-      ctx.lineWidth=Math.max(3,size/6);
+    if(stroke && size>=14) {
+      ctx.lineWidth=Math.max(2,size*0.14);
       ctx.strokeStyle='#06140c';
+      ctx.strokeText(s,x,y+size*0.05);
       ctx.strokeText(s,x,y);
     }
 
@@ -1321,7 +1418,7 @@
       }
 
       if(!lk) {
-        const flagImg=['plastic','paper','metal'].includes(c.id)?IMG.flags[c.id]:null;
+        const flagImg=IMG.flags[c.id]||null;
 
         if(flagImg) {
           const fw=48,fh=40;
@@ -1360,7 +1457,13 @@
 
       const lockHint=c.id==='ewaste'?'E-Waste Expert perk':c.id==='toxic'?'Shop · 10,000 EC':`shift ${c.unlockShift}`;
       const label=lk?`Locked · ${lockHint}`:`${c.key} · ${c.name}`;
-      txt(label,r.x+r.w/2,r.y+r.h+24,14,lk?'#9fb3a6':'#f2fff0','center',false);
+      let lsz=14;
+      ctx.font=`600 ${lsz}px "Fredoka","Rubik",sans-serif`;
+      while(lsz>9&&ctx.measureText(label).width>r.w-28) {
+        lsz--;
+        ctx.font=`600 ${lsz}px "Fredoka","Rubik",sans-serif`;
+      }
+      txt(label,r.x+r.w/2,r.y+r.h+23,lsz,lk?'#b4c8ba':'#f2fff0','center',false);
     });
   }
 
@@ -1600,11 +1703,11 @@
 
     panel(20,16,170,82,'#b8f0a0');
     txt('SHIFT '+S.shift,36,44,18,'#b8f04a');
-    txt(fmtTime(S.shiftTime),36,84,36,'#fff');
+    numText(fmtTime(S.shiftTime),38,41,52,'white');
 
     panel(206,16,230,82,'#e8b84a');
     txt('ECO CREDITS',222,44,16,'#b8f04a');
-    txt(fmt(S.ec),222,84,36,'#ffd23f');
+    numText(fmt(S.ec),224,41,52,'gold');
 
     panel(452,16,420,82,'#b8f0a0');
     txt(`GREEN PLANET · ${stageName}`,468,44,16,'#b8f04a');
@@ -1628,16 +1731,16 @@
     const curMult=multFor(S.combo);
     const next=CONFIG.combo.find(([m])=>m>S.combo);
 
-    panel(460,112,360,66,'#e8b84a');
-    rr(472,124,70,40,8);
+    panel(460,112,360,94,'#e8b84a');
+    rr(474,128,70,40,8);
     ctx.fillStyle='#ef5a4a';
     ctx.fill();
-    txt('x'+curMult,507,153,24,'#fff','center');
-    txt(`${S.combo} STREAK`,556,150,22,'#fff');
+    numText('x'+curMult,509,126,40,'white','center');
+    txt(`${S.combo} STREAK`,560,156,22,'#fff');
 
-    if(next)bar(472,164,330,8,(S.combo-curMin)/(next[0]-curMin),'#ffc93c');
+    if(next)bar(476,172,326,8,(S.combo-curMin)/(next[0]-curMin),'#ffc93c');
 
-    txt(next?`${next[0]-S.combo} more for x${next[1]}`:'MAX MULTIPLIER',630,174,12,'#b8d8b0','center',false);
+    txt(next?`${next[0]-S.combo} more for x${next[1]}`:'MAX MULTIPLIER',640,192,12,'#c6e4be','center',false);
 
     drawChips();
     drawHoldingTray();
