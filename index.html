@@ -1,0 +1,137 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ECO-SORT</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <div id="stage">
+    <canvas id="game" width="1280" height="720"></canvas>
+
+    <!-- Main menu -->
+    <div class="overlay" id="menu">
+      <img
+        class="logo-img"
+        id="logoImg"
+        src="assets/ecosort_kit/ui/t_logo.png"
+        alt="ECO-SORT"
+        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo',textContent:'ECO-SORT'}))"
+      >
+
+      <button class="btn" id="btnPlay">PLAY</button>
+      <button class="btn alt" id="btnHow">How to Play</button>
+      <button class="btn alt" id="btnCredits">Credits</button>
+
+      <div class="panel hidden" id="howPanel">
+        <p><b>1.</b> Trash flows across the river from right to left.</p>
+        <p><b>2.</b> Drag trash onto the matching dock, or hover it and press its number key (1–6).</p>
+        <p><b>3.</b> Correct sorts earn EC and build your streak multiplier.</p>
+        <p><b>4.</b> Escaped or incorrectly sorted trash fills River Overflow. At 100%, the run ends.</p>
+        <p><b>5.</b> After each shift, pick an Eco-Perk, visit the River Shop and invest.</p>
+        <p><b>6.</b> Invest 1,000,000 EC into the Green Planet Project to win.</p>
+      </div>
+
+      <div class="panel hidden" id="creditsPanel">
+        <p><b>ECO-SORT</b> — Game Jam Edition</p>
+        <p>Game design, code &amp; assets: ECO-SORT Group.</p>
+        <p>Thank you for playing, and for sorting your river.</p>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div class="overlay hidden" id="pause">
+      <h1 class="logo small">PAUSED</h1>
+      <button class="btn" id="btnResume">Resume</button>
+      <button class="btn alt" id="btnRestart">Restart</button>
+      <button class="btn alt" id="btnMenuPause">Main Menu</button>
+    </div>
+
+    <!-- Perk selection -->
+    <div class="overlay hidden" id="perk">
+      <img
+        class="title-img"
+        src="assets/ecosort_kit/ui/t_shift.png"
+        alt="SHIFT COMPLETE"
+        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo small',textContent:'SHIFT COMPLETE'}))"
+      >
+
+      <p class="muted">Pick one Eco-Perk. It lasts for the whole run.</p>
+      <div class="perk-cards" id="perkCards"></div>
+    </div>
+
+    <!-- River shop -->
+    <div class="overlay hidden" id="shop">
+      <div class="shop-head">
+        <img
+          class="title-img small"
+          src="assets/ecosort_kit/ui/t_shop.png"
+          alt="RIVER SHOP"
+          onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo tiny',textContent:'RIVER SHOP'}))"
+        >
+        <p class="ec-top" id="shopEc"></p>
+      </div>
+
+      <div class="shop-cols">
+        <div class="col">
+          <h3>Hire a crew &amp; upgrade</h3>
+          <div id="shopList"></div>
+        </div>
+
+        <div class="col invest">
+          <h2>Invest in the planet</h2>
+          <p class="muted">Invested EC is locked in forever. It can never be spent again.</p>
+          <p>Available: <b id="investAvail"></b></p>
+          <p>Invested: <b id="investDone"></b> / 1,000,000 EC</p>
+          <p id="investNext"></p>
+
+          <div class="milestones" id="milestones"></div>
+
+          <div class="row">
+            <button class="btn alt small-btn" id="btnInv25">25%</button>
+            <button class="btn alt small-btn" id="btnInv50">50%</button>
+            <button class="btn alt small-btn" id="btnInvAll">All</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="btn" id="btnNext">START NEXT SHIFT</button>
+    </div>
+
+    <!-- Game over -->
+    <div class="overlay hidden" id="over">
+      <img
+        class="title-img small"
+        src="assets/ecosort_kit/ui/t_over.png"
+        alt="RIVER OVERFLOWED"
+        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo small',textContent:'RIVER OVERFLOWED'}))"
+      >
+
+      <div class="stats" id="overStats"></div>
+      <button class="btn" id="btnAgain">PLAY AGAIN</button>
+      <button class="btn alt" id="btnMenuOver">Main Menu</button>
+    </div>
+
+    <!-- Victory -->
+    <div class="overlay hidden" id="victory">
+      <h1 class="logo small">PLANET RESTORED</h1>
+      <p class="muted">You invested 1,000,000 EC into the Green Planet Project.</p>
+      <div class="stats" id="victoryStats"></div>
+      <button class="btn" id="btnVictoryAgain">PLAY AGAIN</button>
+      <button class="btn alt" id="btnMenuWin">Main Menu</button>
+    </div>
+  </div>
+
+  <div id="loader">Loading ECO-SORT…</div>
+
+  <script src="script.js"></script>
+</body>
+</html>
