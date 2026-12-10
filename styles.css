@@ -1,71 +1,238 @@
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #0b2318; font-family: "Rubik", "Trebuchet MS", Verdana, sans-serif; color: #f2fff0; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
-#stage { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: center center; overflow: hidden; }
-/* canvas is rendered at 1x/2x/3x by script.js, so it must be smoothed by the browser, not nearest-neighbour */
-#game { display:block; width:1280px; height:720px; touch-action:none; user-select:none; image-rendering:auto; }
-img, .title-img, .logo-img { image-rendering:auto; }
+/* ECO-SORT interface styles.
+   RULES
+   - The WORLD (canvas, sprites) is pixel art: image-rendering:pixelated.
+   - The INTERFACE art (ui/*.png, cards/*.png) is smooth low-poly art: never pixelated.
+   - Every 9-slice uses slice 28 (the kit's value). The bevel is ~28px deep; smaller slices cut it.
+   - No border-radius / background-color on border-image elements (they leave a fringe). */
 
-/* ---------- overlays with the drifting, shining dot background ---------- */
-.overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; overflow:hidden; isolation:isolate;
-  background: linear-gradient(rgba(4,18,11,.28),rgba(4,18,11,.28)), url("assets/ecosort_kit/bg/dots_green.gif") 0 0 / 360px 360px; }
-.overlay > * { position:relative; z-index:2; }
-#over   { background: linear-gradient(rgba(4,18,11,.28),rgba(4,18,11,.28)), url("assets/ecosort_kit/bg/dots_warm.gif") 0 0 / 360px 360px; }
-#victory{ background: linear-gradient(rgba(4,18,11,.20),rgba(4,18,11,.20)), url("assets/ecosort_kit/bg/dots_blue.gif") 0 0 / 360px 360px; }
-#menu::before { content:""; position:absolute; inset:0; z-index:1; pointer-events:none; opacity:.42;
-  background:url("assets/ecosort_kit/menu/menu_bg.png") center / cover no-repeat; image-rendering:pixelated; }
+@font-face{font-family:"Rubik";font-weight:500;font-display:block;src:url("assets/fonts/Rubik-500.woff2") format("woff2")}
+@font-face{font-family:"Rubik";font-weight:700;font-display:block;src:url("assets/fonts/Rubik-700.woff2") format("woff2")}
+@font-face{font-family:"Rubik";font-weight:800;font-display:block;src:url("assets/fonts/Rubik-800.woff2") format("woff2")}
+@font-face{font-family:"Fredoka";font-weight:600;font-display:block;src:url("assets/fonts/Fredoka-600.woff2") format("woff2")}
+@font-face{font-family:"Fredoka";font-weight:700;font-display:block;src:url("assets/fonts/Fredoka-700.woff2") format("woff2")}
+
+:root{
+  --ink:#04170d; --deep:#12351f; --lime:#b8f24a; --gold:#ffc73a; --text:#f4ffe8;
+  --muted:#b8d8b0; --danger:#ff7a45;
+  --f-ui:"Fredoka","Trebuchet MS",sans-serif;
+  --f-num:"Rubik","Trebuchet MS",Verdana,sans-serif;
+}
+
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; overflow:hidden; background:#0b2318; font-family:var(--f-num); color:var(--text); -webkit-font-smoothing:antialiased; }
+#stage { position:absolute; left:50%; top:50%; width:1280px; height:720px; transform-origin:center center; overflow:hidden; }
+#game { display:block; width:1280px; height:720px; touch-action:none; user-select:none; image-rendering:auto; /* canvas is rendered at 1x-3x by script.js */ }
+button { font-family:inherit; }
 .hidden { display:none !important; }
 
-.logo { margin:0 0 12px; font-family:"Fredoka","Rubik",sans-serif; font-size:96px; font-weight:700; letter-spacing:2px; color:#b8f04a; text-shadow:4px 4px 0 #06140c; }
-.logo.small { font-size:60px; } .logo.tiny { font-size:44px; margin:0; }
-.logo-img { max-width:720px; max-height:200px; margin-bottom:12px; }
-.title-img { max-width:720px; max-height:120px; margin-bottom:8px; } .title-img.small { max-height:100px; }
+/* ---------- shared type ---------- */
+.lab { font:700 12px/1 var(--f-num); letter-spacing:.09em; color:var(--lime); white-space:nowrap; }
+.lab em { font-style:normal; color:#e9ffc0; letter-spacing:.04em; margin-left:4px; }
+.num { font:800 34px/1 var(--f-num); font-variant-numeric:tabular-nums; color:#fff; text-shadow:0 2px 0 var(--ink); white-space:nowrap; }
+.num.gold { color:#ffd23f; }
+.muted { color:var(--muted); font-size:16px; margin:4px 0; }
 
-/* ---------- low-poly 9-slice frames: slice 28 (corner size in the PNG), drawn 16px ---------- */
-.btn, .buy, .panel, .stat, .shop-row, .perk-card, .col.invest {
-  border:16px solid transparent; border-radius:0; box-shadow:none; background:none; image-rendering:auto;
-  filter:drop-shadow(0 4px 0 #06140c);
-}
-.btn { font-family:"Fredoka",sans-serif; font-size:26px; font-weight:600; min-width:340px; padding:4px 28px; margin:6px; color:#153524;
-  border-image:url("assets/ecosort_kit/ui/b_lime.png") 28 fill / 16px stretch; cursor:pointer; transition:transform .08s, filter .12s; }
-.btn:hover { filter:drop-shadow(0 4px 0 #06140c) brightness(1.08); }
-.btn:active { transform:translateY(3px); filter:drop-shadow(0 1px 0 #06140c); }
-.btn.alt { color:#fff; text-shadow:0 2px 0 rgba(60,35,0,.55); border-image:url("assets/ecosort_kit/ui/b_gold.png") 28 fill / 16px stretch; }
-.btn:disabled { opacity:.4; cursor:default; }
-.btn.small-btn { min-width:96px; font-size:20px; padding:0 8px; }
+/* ---------- 9-slice panels (kit art) ---------- */
+.pnl { position:relative; border:12px solid transparent; color:var(--text); }
+.pnl.green { border-image:url("assets/ecosort_kit/ui/p_green.png") 28 fill / 12px stretch; }
+.pnl.gold  { border-image:url("assets/ecosort_kit/ui/p_gold.png")  28 fill / 12px stretch; }
+.pnl.blue  { border-image:url("assets/ecosort_kit/ui/p_blue.png")  28 fill / 12px stretch; }
+.pnl.lime  { border-image:url("assets/ecosort_kit/ui/p_lime.png")  28 fill / 12px stretch; }
+.pnl.tan   { border-image:url("assets/ecosort_kit/ui/p_tan.png")   28 fill / 12px stretch; }
+.pnl.grey  { border-image:url("assets/ecosort_kit/ui/p_grey.png")  28 fill / 12px stretch; }
+.pnl.red   { border-image:url("assets/ecosort_kit/ui/p_red.png")   28 fill / 12px stretch; }
+.pnl.thin  { border-width:8px; border-image-width:8px; }
+.pnl.nofill{ border-image-slice:28; }
+
+/* ---------- overlays ---------- */
+.overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; overflow:hidden; isolation:isolate;
+  background:linear-gradient(rgba(4,18,11,.28),rgba(4,18,11,.28)),url("assets/ecosort_kit/bg/dots_green.gif") 0 0 / 360px 360px; }
+.overlay > * { position:relative; z-index:2; }
+#over    { background:linear-gradient(rgba(4,18,11,.28),rgba(4,18,11,.28)),url("assets/ecosort_kit/bg/dots_warm.gif") 0 0 / 360px 360px; }
+#victory { background:linear-gradient(rgba(4,18,11,.20),rgba(4,18,11,.20)),url("assets/ecosort_kit/bg/dots_blue.gif") 0 0 / 360px 360px; }
+#menu::before { content:""; position:absolute; inset:0; z-index:1; pointer-events:none; opacity:.42;
+  background:url("assets/ecosort_kit/menu/menu_bg.png") center / cover no-repeat; image-rendering:pixelated; }
+
+/* faceted number sprites */
+.nm-wrap { display:inline-flex; align-items:center; vertical-align:middle; }
+.nm { display:inline-block; background-repeat:no-repeat; flex:none; }
+.nm-gap { display:inline-block; }
+
+/* screen titles: live text so the number is always right */
+.logo { margin:0; font:700 96px/1 var(--f-ui); letter-spacing:.02em; color:#c4f55e;
+  -webkit-text-stroke:8px var(--ink); paint-order:stroke fill; text-shadow:0 6px 0 var(--ink); }
+.logo.small { font-size:60px; -webkit-text-stroke:7px var(--ink); }
+.logo.tiny { font-size:44px; -webkit-text-stroke:6px var(--ink); }
+.logo-img, .title-img { max-width:720px; max-height:200px; margin-bottom:6px; image-rendering:auto; }
+.title-img { max-height:110px; }
+.title-img.small { max-height:92px; }
+
+/* ---------- buttons: ONE component, fixed sizes, centred text ---------- */
+.btn { display:flex; align-items:center; justify-content:center; width:320px; height:68px; margin:4px; padding:0 0 4px;
+  font:700 26px/1 var(--f-ui); letter-spacing:.01em; color:#12351f; background:none; cursor:pointer;
+  border:14px solid transparent; border-image:url("assets/ecosort_kit/ui/b_lime.png") 28 fill / 14px stretch;
+  transition:transform .08s ease-out; }
+.btn.alt { color:#3d2708; border-image:url("assets/ecosort_kit/ui/b_gold.png") 28 fill / 14px stretch; }
+.btn:hover:not(:disabled) { transform:translateY(-2px); }
+.btn:active:not(:disabled) { transform:translateY(2px); }
+.btn:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+.btn.small-btn { width:116px; height:50px; font-size:20px; border-width:12px; border-image-width:12px; padding-bottom:3px; }
+.btn:disabled { cursor:default; color:#7f9a87; border-image:url("assets/ecosort_kit/ui/p_grey.png") 28 fill / 14px stretch; }
+.btn.small-btn:disabled { border-image-width:12px; }
 .row { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
 
-.panel { max-width:820px; padding:8px 14px; font-size:18px; line-height:1.5; border-image:url("assets/ecosort_kit/ui/p_green.png") 28 fill / 16px stretch; }
-.panel p { margin:6px 0; } .muted { color:#c6e4be; font-size:16px; margin:4px 0; }
+/* ---------- plain content panels (menu help, credits) ---------- */
+.panel { max-width:820px; padding:10px 22px; border:14px solid transparent; border-image:url("assets/ecosort_kit/ui/p_green.png") 28 fill / 14px stretch; font-size:17px; line-height:1.5; }
+.panel p { margin:6px 0; }
 
-.perk-cards { display:flex; gap:26px; }
-.perk-card { width:300px; height:430px; padding:6px 4px; display:flex; flex-direction:column; gap:10px; align-items:center; color:#f2fff0; cursor:pointer; font-family:inherit; transition:transform .15s; }
-.perk-card:hover { transform:translateY(-8px) scale(1.03); }
-.perk-card.common, .perk-card.repeat { border-image:url("assets/ecosort_kit/cards/card_blank_green.png") 28 fill / 16px stretch; }
-.perk-card.rare   { border-image:url("assets/ecosort_kit/cards/card_blank_blue.png") 28 fill / 16px stretch; }
-.perk-card.epic   { border-image:url("assets/ecosort_kit/cards/card_blank_gold.png") 28 fill / 16px stretch; }
-.perk-art { width:calc(100% - 8px); height:124px; margin-top:22px; display:grid; place-items:center; border-radius:6px; background:radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--perk,#8fd3a0) 38%, transparent), rgba(0,0,0,.30) 75%); }
-.perk-art img { width:80px; height:80px; object-fit:contain; image-rendering:pixelated; filter:drop-shadow(0 4px 0 rgba(0,0,0,.45)); }
-.bird-art { width:44px; height:32px; background:url(assets/ecosort_kit/wildlife/bird_sheet.png) 0 0 no-repeat; transform:scale(2.2); image-rendering:pixelated; }
-.perk-art span { font-size:56px; line-height:1; }
-.perk-rarity { align-self:stretch; margin-left:60px; text-align:center; font-size:14px; line-height:26px; letter-spacing:3px; color:#b8f04a; font-family:"Fredoka"; font-weight:600; }
-.perk-name { font-size:26px; font-weight:700; font-family:"Fredoka"; text-align:center; }
-.perk-text { font-size:16px; line-height:1.4; color:#e4f8dc; text-align:center; padding:0 6px; }
-.perk-owned { margin-top:auto; font-size:14px; color:#c6e4be; }
+/* =====================================================
+   GAMEPLAY HUD (DOM). pointer-events none, except pause.
+   Geometry follows the kit SPEC (top row y 10, 80 tall).
+   ===================================================== */
+#hud { position:absolute; inset:0; pointer-events:none; }
+.hp { position:absolute; display:flex; flex-direction:column; justify-content:center; gap:7px; padding:0 4px 3px; }
+#hudShift  { left:12px;   top:10px; width:140px; height:80px; }
+#hudEc     { left:160px;  top:10px; width:216px; height:80px; }
+#hudPlanet { left:384px;  top:10px; width:470px; height:80px; }
+#hudOv     { left:862px;  top:10px; width:326px; height:80px; }
+#btnPause  { left:1196px; top:10px; width:72px;  height:80px; flex-direction:row; align-items:center; justify-content:center; gap:9px;
+  pointer-events:auto; cursor:pointer; background:none; padding:0 0 3px; }
+#btnPause i { display:block; width:9px; height:30px; background:#fff; box-shadow:0 2px 0 var(--ink); }
+#btnPause:hover { transform:translateY(-2px); }
+#btnPause:active { transform:translateY(1px); }
+.hrow { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.hval { font:800 15px/1 var(--f-num); font-variant-numeric:tabular-nums; color:#fff; text-shadow:0 2px 0 var(--ink); white-space:nowrap; }
 
-.shop-head { display:flex; align-items:center; gap:40px; } .ec-top { font-family:"Fredoka"; font-size:34px; font-weight:700; color:#ffd23f; margin:0; text-shadow:0 3px 0 #06140c; }
-.shop-cols { display:flex; gap:24px; align-items:flex-start; } .col { width:560px; }
-.col h3 { color:#b8f04a; margin:0 0 10px; font-size:20px; font-family:"Fredoka"; text-shadow:0 2px 0 #06140c; }
-.col.invest { border-image:url("assets/ecosort_kit/ui/p_gold.png") 28 fill / 16px stretch; padding:4px 14px; text-align:center; font-size:17px; }
-.col.invest h2 { margin:0 0 6px; color:#b8f04a; font-size:28px; font-family:"Fredoka"; } .col.invest p { margin:6px 0; } .col.invest b { color:#ffd23f; }
-.shop-row { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:2px 6px; margin-bottom:8px; border-image:url("assets/ecosort_kit/ui/p_green.png") 28 fill / 16px stretch; }
-.shop-row.locked-row { opacity:.6; } .shop-row .name { font-size:20px; font-weight:700; font-family:"Fredoka"; } .shop-row .desc { font-size:14px; color:#c6e4be; }
-.buy { font-family:"Fredoka"; font-weight:600; font-size:18px; min-width:130px; padding:0 6px; color:#3a2a00; border-image:url("assets/ecosort_kit/ui/b_gold.png") 28 fill / 16px stretch; cursor:pointer; }
-.buy:disabled { opacity:.45; cursor:default; }
-.milestones { text-align:left; margin:10px 0; max-height:200px; overflow:auto; } .milestone { font-size:14px; padding:4px 8px; margin:3px 0; border-radius:6px; background:rgba(6,20,12,.55); }
-.milestone.done { background:#2f6a3b; color:#fff; } .milestone.next { outline:2px solid #b8f04a; }
-.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:6px 12px; }
-.stat { border-image:url("assets/ecosort_kit/ui/p_blue.png") 28 fill / 16px stretch; padding:0 8px; min-width:220px; }
-.stat span { display:block; color:#b8f04a; font-size:15px; font-family:"Fredoka"; } .stat b { font-size:30px; color:#fff; font-family:"Fredoka"; text-shadow:0 3px 0 #06140c; }
-#loader { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#0b2318; color:#b8f04a; font-family:"Fredoka"; font-size:36px; z-index:9999; transition:opacity .35s; }
-#loader.hidden { opacity:0; pointer-events:none; }
-@media (max-width:900px) { .shop-cols { transform:scale(.88); transform-origin:top center; } }
+/* chunky segmented bar, game-like rather than a web progress bar */
+.bar { position:relative; height:16px; background:#06190e; border:2px solid var(--ink); box-shadow:0 0 0 2px rgba(255,255,255,.14); }
+.bar > i { display:block; height:100%; width:0; background:var(--c,#b8f24a); box-shadow:inset 0 3px 0 rgba(255,255,255,.32), inset 0 -3px 0 rgba(0,0,0,.18); }
+.bar::after { content:""; position:absolute; inset:0; background:repeating-linear-gradient(90deg,transparent 0 10px,rgba(4,23,13,.85) 10px 12px); }
+.bar.thin { height:12px; }
+
+#hudOv.ok   { --c:#b8f24a; } #hudOv.warn { --c:#ffc93c; } #hudOv.high { --c:#ff7a3a; } #hudOv.crit { --c:#ff3b2f; }
+#hudOv.high, #hudOv.crit { border-image-source:url("assets/ecosort_kit/ui/p_red.png"); }
+#hudOv.warn { border-image-source:url("assets/ecosort_kit/ui/p_gold.png"); }
+#hudOv.crit { animation:ovpulse .9s ease-in-out infinite; }
+@keyframes ovpulse { 50% { filter:brightness(1.35); } }
+#hudPlanet { --c:#b8f24a; }
+
+/* combo block (kit SPEC: 524,94, 260x98; never over the trash lane) */
+#hudCombo { left:524px; top:94px; width:260px; height:98px; gap:6px; }
+.cb-row { display:flex; align-items:center; gap:12px; }
+.chip { display:inline-flex; align-items:center; justify-content:center; min-width:62px; height:34px; padding:0 8px 2px; border-radius:6px; color:#fff;
+  font:800 24px/1 var(--f-num); box-shadow:0 3px 0 var(--ink); text-shadow:0 2px 0 rgba(4,23,13,.55); }
+.c-red { background:#ee5a46; }
+.cb-streak { font:700 20px/1 var(--f-num); color:#fff; text-shadow:0 2px 0 var(--ink); }
+.cb-streak b { font-weight:800; font-size:26px; font-variant-numeric:tabular-nums; }
+#hudCombo .bar { --c:#ffc93c; }
+.cb-hint { font:500 13px/1 var(--f-num); color:#cfe6c4; text-align:center; }
+
+/* perk chips: 2 columns x 3 rows under the top row */
+#hudChips { position:absolute; left:12px; top:98px; width:392px; display:grid; grid-template-columns:190px 190px; gap:6px 12px; }
+.pchip { display:flex; align-items:center; gap:8px; height:44px; padding:0 4px 3px; border:10px solid transparent;
+  border-image:url("assets/ecosort_kit/ui/p_green.png") 28 fill / 10px stretch; font:700 13px/1 var(--f-num); color:var(--text); }
+.pchip i { flex:none; width:10px; height:10px; transform:rotate(45deg); background:var(--c); box-shadow:0 0 0 2px var(--ink); }
+.pchip span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; }
+
+/* holding tray: frame only, body + slots are drawn on the canvas beneath so items show through */
+#hudTray { position:absolute; left:922px; top:107px; width:336px; height:90px; }
+#hTrayLab { position:absolute; left:942px; top:95px; padding:3px 9px 4px; background:var(--deep); border:2px solid var(--ink); border-radius:5px;
+  font:800 12px/1 var(--f-num); letter-spacing:.08em; color:var(--lime); box-shadow:0 2px 0 var(--ink); }
+
+/* =====================================================
+   PERK CARDS (fixed 320x440, kit art at native size)
+   ===================================================== */
+.perk-cards { display:flex; gap:28px; margin-top:6px; }
+.perk-card { position:relative; width:320px; height:440px; padding:0; border:0; background:transparent center/100% 100% no-repeat; color:var(--text);
+  cursor:pointer; text-align:center; transform:rotate(var(--tilt,0deg)); transition:transform .16s cubic-bezier(.2,.9,.3,1.2), filter .2s; animation:deal .5s cubic-bezier(.2,.9,.3,1) backwards; animation-delay:calc(var(--i,0) * 90ms); }
+.perk-card.common { background-image:url("assets/ecosort_kit/cards/card_blank_green.png"); --rc:#b8f24a; }
+.perk-card.rare   { background-image:url("assets/ecosort_kit/cards/card_blank_blue.png");  --rc:#9ccbff; }
+.perk-card.epic   { background-image:url("assets/ecosort_kit/cards/card_blank_gold.png");  --rc:#ffd23f; }
+.perk-card.repeat { background-image:url("assets/ecosort_kit/cards/card_blank_tan.png");   --rc:#f3d79a; }
+.perk-card:hover, .perk-card:focus-visible { transform:translateY(-14px) rotate(0deg) scale(1.03); outline:none; z-index:2; filter:drop-shadow(0 0 16px var(--glow)); }
+.perk-card:active { transform:translateY(-8px) scale(1.01); }
+@keyframes deal { from { opacity:0; transform:translateY(70px) rotate(calc(var(--tilt,0deg) * 4)); } }
+
+.perk-card .badge { position:absolute; left:26px; top:22px; width:40px; height:40px; }
+.p-rar { position:absolute; left:70px; right:34px; top:35px; font:800 13px/1 var(--f-num); letter-spacing:.16em; color:var(--rc); text-shadow:0 2px 0 var(--ink); }
+.p-art { position:absolute; left:38px; top:78px; width:244px; height:132px; overflow:hidden; border:4px solid #eef7e6; box-shadow:0 5px 0 var(--ink); image-rendering:pixelated; }
+.p-art .sp { position:absolute; left:50%; top:50%; background-repeat:no-repeat; image-rendering:pixelated; transform:translate(-50%,-50%) scale(var(--s,2)); }
+.p-art .sp.bob { animation:bob 2.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform:translate(-50%,-50%) translateY(-6px) scale(var(--s,2)); } }
+.p-name { position:absolute; left:30px; right:30px; top:228px; font:700 27px/1.1 var(--f-ui); text-shadow:0 3px 0 var(--ink); }
+.p-text { text-wrap:balance; position:absolute; left:42px; right:42px; top:268px; font:500 17px/1.42 var(--f-num); color:#dff5d8; }
+.p-text b { color:var(--lime); font-weight:700; }
+.p-foot { position:absolute; left:0; right:0; bottom:50px; display:flex; justify-content:center; align-items:center; gap:12px; font:700 14px/1 var(--f-num); color:#cfe0c4; }
+.pip { width:14px; height:14px; transform:rotate(45deg); background:#fff; box-shadow:0 0 0 3px var(--ink); }
+.pip.off { background:#3a5c48; }
+
+/* selection: chosen card lifts and flashes, the others drop away */
+.perk-cards.chosen .perk-card { pointer-events:none; }
+.perk-cards.chosen .perk-card:not(.picked) { opacity:0; transform:translateY(50px) scale(.92); transition:transform .3s ease-in, opacity .3s; }
+.perk-card.picked { transform:translateY(-18px) scale(1.08) rotate(0deg); z-index:3; filter:drop-shadow(0 0 22px var(--glow)); }
+.perk-card.picked::after { content:""; position:absolute; inset:6px; background:#fff; opacity:0; animation:flash .45s ease-out; pointer-events:none; mix-blend-mode:soft-light; }
+@keyframes flash { 0% { opacity:.9; } 100% { opacity:0; } }
+
+/* =====================================================
+   RIVER SHOP
+   ===================================================== */
+.shop-head { display:flex; align-items:center; gap:56px; margin-bottom:2px; }
+.ec-top { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.ec-top .num { font-size:38px; }
+.shop-cols { display:flex; gap:24px; align-items:flex-start; }
+.col { width:560px; }
+.col h3 { color:var(--lime); margin:0 0 8px 4px; font:700 20px/1 var(--f-ui); }
+
+.shop-row { display:grid; grid-template-columns:64px 1fr 150px; align-items:center; gap:14px; height:88px; margin-bottom:8px; padding:0 4px 3px 2px;
+  border:12px solid transparent; border-image:url("assets/ecosort_kit/ui/p_green.png") 28 fill / 12px stretch; }
+.shop-row.owned { border-image-source:url("assets/ecosort_kit/ui/p_lime.png"); }
+.s-icon { position:relative; width:60px; height:60px; margin-left:4px; display:flex; align-items:center; justify-content:center; background:rgba(4,23,13,.55); border:2px solid rgba(184,242,74,.28); }
+.s-icon .sp { background-repeat:no-repeat; image-rendering:pixelated; transform:scale(var(--s,1)); flex:none; }
+.shop-row.poor .s-icon .sp { opacity:.55; }
+.s-badge { position:absolute; right:-8px; bottom:-8px; min-width:26px; height:22px; padding:0 5px 2px; display:flex; align-items:center; justify-content:center;
+  background:#ffc73a; color:#3d2708; font:800 13px/1 var(--f-num); border:2px solid var(--ink); border-radius:5px; }
+.shop-row.owned .s-badge { background:var(--lime); color:#12351f; }
+.s-name { font:700 20px/1.1 var(--f-ui); text-shadow:0 2px 0 var(--ink); }
+.s-desc { font:500 14px/1.3 var(--f-num); color:var(--muted); margin-top:3px; }
+.s-buy { display:flex; flex-direction:column; align-items:center; gap:3px; }
+.buy { display:flex; align-items:center; justify-content:center; width:150px; height:50px; padding:0 0 3px; background:none; cursor:pointer;
+  font:800 18px/1 var(--f-num); font-variant-numeric:tabular-nums; color:#3d2708; border:12px solid transparent;
+  border-image:url("assets/ecosort_kit/ui/b_gold.png") 28 fill / 12px stretch; transition:transform .08s ease-out; }
+.buy:hover:not(:disabled) { transform:translateY(-2px); }
+.buy:active:not(:disabled) { transform:translateY(2px); }
+.buy:disabled { cursor:default; color:#9fb3a6; border-image-source:url("assets/ecosort_kit/ui/p_grey.png"); }
+.shop-row.owned .buy:disabled { color:#12351f; border-image-source:url("assets/ecosort_kit/ui/b_lime.png"); }
+.s-need { font:500 12px/1 var(--f-num); color:#ffb48a; min-height:12px; }
+
+.col.invest { padding:6px 10px 4px; text-align:center; border-width:14px; border-image-width:14px; }
+.col.invest h2 { margin:0 0 4px; color:var(--lime); font:700 28px/1.1 var(--f-ui); text-shadow:0 3px 0 var(--ink); }
+.col.invest .muted { font-size:14px; margin:2px 0 10px; }
+.inv-nums { display:flex; justify-content:center; gap:44px; margin-bottom:6px; }
+.inv-nums > div { display:flex; flex-direction:column; align-items:center; gap:5px; }
+.inv-nums b { font:800 30px/1 var(--f-num); color:#ffd23f; text-shadow:0 2px 0 var(--ink); font-variant-numeric:tabular-nums; }
+.inv-nums small { font:500 13px/1 var(--f-num); color:var(--muted); margin-top:2px; }
+.inv-next { margin:6px 0 8px; font:700 14px/1.2 var(--f-num); color:#fff; }
+.milestones { text-align:left; margin:0 0 10px; max-height:216px; overflow-y:auto; padding-right:6px; scrollbar-width:thin; scrollbar-color:#b8f24a #06190e; }
+.milestone { display:grid; grid-template-columns:18px 70px 118px 1fr; align-items:center; gap:6px; font:500 13px/1.25 var(--f-num); padding:5px 8px; margin:3px 0; background:#0c2616; color:#8fa99a; }
+.milestone .m-dot { width:10px; height:10px; transform:rotate(45deg); background:#2d4a39; justify-self:center; }
+.milestone .m-at { text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+.milestone .m-name { font-weight:700; font-family:var(--f-ui); font-size:14px; }
+.milestone.done { background:#255c33; color:#eaffd8; }
+.milestone.done .m-dot { background:var(--lime); box-shadow:0 0 0 2px var(--ink); }
+.milestone.next { background:#16391f; color:#fff; box-shadow:inset 0 0 0 2px var(--lime); }
+.milestone.next .m-dot { background:var(--gold); box-shadow:0 0 0 2px var(--ink); }
+
+/* ---------- end screens ---------- */
+.stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px 12px; margin:4px 0 8px; }
+.stat { display:flex; flex-direction:column; justify-content:center; gap:6px; width:236px; height:86px; padding:0 8px 3px;
+  border:12px solid transparent; border-image:url("assets/ecosort_kit/ui/p_blue.png") 28 fill / 12px stretch; }
+.stat span { color:var(--lime); font:700 14px/1 var(--f-ui); }
+.stat b { font:800 30px/1 var(--f-num); color:#fff; text-shadow:0 2px 0 var(--ink); font-variant-numeric:tabular-nums; }
+
+#loader { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#0b2318; color:var(--lime); font:600 36px var(--f-ui); z-index:9999; transition:opacity .35s; }
+#loader.hidden { opacity:0; pointer-events:none; display:flex !important; }
+
+@media (prefers-reduced-motion:reduce) {
+  .perk-card, .p-art .sp.bob, #hudOv.crit { animation:none !important; }
+  .perk-card, .btn, .buy { transition:none; }
+}

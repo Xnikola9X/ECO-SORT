@@ -1,15 +1,11 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ECO-SORT</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
-
+  <link rel="preload" href="assets/fonts/Rubik-800.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/Fredoka-700.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
 </head>
 
@@ -17,15 +13,55 @@
   <div id="stage">
     <canvas id="game" width="1280" height="720"></canvas>
 
+    <!-- Gameplay HUD (DOM, crisp at any resolution). Shown only while playing / paused. -->
+    <div id="hud" class="hidden">
+      <div class="hp pnl green" id="hudShift">
+        <span class="lab" id="hShift">SHIFT 1</span>
+        <span class="num" id="hTime">0:30</span>
+      </div>
+
+      <div class="hp pnl gold" id="hudEc">
+        <span class="lab">ECO CREDITS</span>
+        <span class="num gold" id="hEc">0</span>
+      </div>
+
+      <div class="hp pnl green" id="hudPlanet">
+        <div class="hrow">
+          <span class="lab">GREEN PLANET <em id="hStage">Polluted</em></span>
+          <span class="hval" id="hInv">0 / 1,000,000</span>
+        </div>
+        <div class="bar"><i id="hPlanetBar"></i></div>
+      </div>
+
+      <div class="hp pnl green" id="hudOv">
+        <div class="hrow">
+          <span class="lab">RIVER OVERFLOW</span>
+          <span class="hval" id="hOv">0%</span>
+        </div>
+        <div class="bar"><i id="hOvBar"></i></div>
+      </div>
+
+      <button class="hp pnl green" id="btnPause" aria-label="Pause"><i></i><i></i></button>
+
+      <div class="hp pnl gold" id="hudCombo">
+        <div class="cb-row">
+          <span class="chip c-red" id="hMult">x1</span>
+          <span class="cb-streak"><b id="hStreak">0</b> STREAK</span>
+        </div>
+        <div class="bar thin"><i id="hComboBar"></i></div>
+        <div class="cb-hint" id="hComboHint"></div>
+      </div>
+
+      <div id="hudChips"></div>
+
+      <div id="hudTray" class="pnl green thin nofill"></div>
+      <span id="hTrayLab">HOLD 0/2</span>
+    </div>
+
     <!-- Main menu -->
     <div class="overlay" id="menu">
-      <img
-        class="logo-img"
-        id="logoImg"
-        src="assets/ecosort_kit/ui/t_logo.png"
-        alt="ECO-SORT"
-        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo',textContent:'ECO-SORT'}))"
-      >
+      <img class="logo-img" id="logoImg" src="assets/ecosort_kit/ui/t_logo.png" alt="ECO-SORT"
+        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo',textContent:'ECO-SORT'}))">
 
       <button class="btn" id="btnPlay">PLAY</button>
       <button class="btn alt" id="btnHow">How to Play</button>
@@ -57,13 +93,7 @@
 
     <!-- Perk selection -->
     <div class="overlay hidden" id="perk">
-      <img
-        class="title-img"
-        src="assets/ecosort_kit/ui/t_shift.png"
-        alt="SHIFT COMPLETE"
-        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo small',textContent:'SHIFT COMPLETE'}))"
-      >
-
+      <h1 class="logo small" id="perkTitle">SHIFT 1 COMPLETE</h1>
       <p class="muted">Pick one Eco-Perk. It lasts for the whole run.</p>
       <div class="perk-cards" id="perkCards"></div>
     </div>
@@ -71,13 +101,9 @@
     <!-- River shop -->
     <div class="overlay hidden" id="shop">
       <div class="shop-head">
-        <img
-          class="title-img small"
-          src="assets/ecosort_kit/ui/t_shop.png"
-          alt="RIVER SHOP"
-          onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo tiny',textContent:'RIVER SHOP'}))"
-        >
-        <p class="ec-top" id="shopEc"></p>
+        <img class="title-img small" src="assets/ecosort_kit/ui/t_shop.png" alt="RIVER SHOP"
+          onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo tiny',textContent:'RIVER SHOP'}))">
+        <div class="ec-top"><span class="lab">ECO CREDITS</span><span class="num gold" id="shopEc"></span></div>
       </div>
 
       <div class="shop-cols">
@@ -86,12 +112,14 @@
           <div id="shopList"></div>
         </div>
 
-        <div class="col invest">
+        <div class="col invest pnl gold">
           <h2>Invest in the planet</h2>
           <p class="muted">Invested EC is locked in forever. It can never be spent again.</p>
-          <p>Available: <b id="investAvail"></b></p>
-          <p>Invested: <b id="investDone"></b> / 1,000,000 EC</p>
-          <p id="investNext"></p>
+          <div class="inv-nums">
+            <div><span class="lab">AVAILABLE</span><b id="investAvail"></b></div>
+            <div><span class="lab">INVESTED</span><b id="investDone"></b><small>/ 1,000,000 EC</small></div>
+          </div>
+          <p class="inv-next" id="investNext"></p>
 
           <div class="milestones" id="milestones"></div>
 
@@ -108,13 +136,8 @@
 
     <!-- Game over -->
     <div class="overlay hidden" id="over">
-      <img
-        class="title-img small"
-        src="assets/ecosort_kit/ui/t_over.png"
-        alt="RIVER OVERFLOWED"
-        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo small',textContent:'RIVER OVERFLOWED'}))"
-      >
-
+      <img class="title-img small" src="assets/ecosort_kit/ui/t_over.png" alt="RIVER OVERFLOWED"
+        onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo small',textContent:'RIVER OVERFLOWED'}))">
       <div class="stats" id="overStats"></div>
       <button class="btn" id="btnAgain">PLAY AGAIN</button>
       <button class="btn alt" id="btnMenuOver">Main Menu</button>
