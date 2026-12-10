@@ -139,6 +139,19 @@ button { font-family:inherit; }
 #hTrayLab { position:absolute; left:942px; top:95px; padding:3px 9px 4px; background:var(--deep); border:2px solid var(--ink); border-radius:5px;
   font:800 12px/1 var(--f-num); letter-spacing:.08em; color:var(--lime); box-shadow:0 2px 0 var(--ink); }
 
+/* dock name plates + floating popups (DOM, crisp) */
+#hudDocks, #hudPopups { position:absolute; inset:0; pointer-events:none; }
+.dlabel { position:absolute; height:30px; display:flex; align-items:center; justify-content:center; gap:7px; padding-bottom:1px;
+  background:rgba(18,53,31,.96); border:2px solid var(--ink); border-radius:6px; box-shadow:0 2px 0 var(--ink); font:600 16px/1 var(--f-ui); color:var(--text); white-space:nowrap; }
+.dlabel .dkey { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:4px; background:var(--lime); color:#12351f; font:800 13px/1 var(--f-num); }
+.dlabel.locked { height:40px; flex-direction:column; gap:3px; padding:0; }
+.dlabel .dl { font:800 11px/1 var(--f-num); letter-spacing:.1em; color:var(--gold); }
+.dlabel .dh { font:500 12px/1 var(--f-num); color:#b9cdbf; }
+.popup { position:absolute; left:0; top:0; white-space:nowrap; font:800 20px/1 var(--f-num); will-change:transform,opacity;
+  text-shadow:-2px 0 var(--ink),2px 0 var(--ink),0 -2px var(--ink),0 2px var(--ink),-2px -2px 0 var(--ink),2px -2px 0 var(--ink),-2px 2px 0 var(--ink),2px 3px 0 var(--ink); }
+.popup.big { font-size:40px;
+  text-shadow:-3px 0 var(--ink),3px 0 var(--ink),0 -3px var(--ink),0 3px var(--ink),-3px -3px 0 var(--ink),3px -3px 0 var(--ink),-3px 3px 0 var(--ink),3px 4px 0 var(--ink); }
+
 /* =====================================================
    PERK CARDS (fixed 320x440, kit art at native size)
    ===================================================== */

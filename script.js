@@ -99,13 +99,7 @@
   /* ---- UI-only lookup tables (presentation; no gameplay data) ---- */
   // Perk card art: an existing kit sprite (or sheet frame) shown on a stage crop.
   // These are PLACEHOLDERS until dedicated perk icons are made.
-  const PERK_ART = {
-    golden:{img:'trash/gbottle.png'}, magnet:{img:'trash/can.png'}, pulse:{img:'trash/bottle.png'},
-    goldentrash:{img:'trash/gcan.png'}, paper:{img:'trash/news.png'},
-    wildlife:{sheet:'wildlife/butterfly_orange_sheet.png',fw:44,fh:28,s:3},
-    circular:{img:'trash/cup.png'}, ewaste:{img:'trash/battery.png'},
-    pride:{img:'trash/box.png'}, tidy:{img:'trash/bag.png'}, fund:{img:'icons/icon_gold.png'}
-  };
+  // Perk card art: dedicated pixel-art icons (assets/ecosort_kit/icons/perk/perk_<id>.png, 96x96).
   // Corner-socket badges: the SVG paths shipped in cards/card_template.html.
   const BADGES = {
     coin:'<circle cx="20" cy="20" r="15" fill="#fff6c2" stroke="#5a3600" stroke-width="4"/><path d="M20 12v16M15 16h8M17 24h8" stroke="#5a3600" stroke-width="3"/>',
@@ -317,6 +311,9 @@
   let wildlife=[];
   let fishFx=[];
   let fishTimer=0;
+  let stageFade=null;       // {from,t}: crossfade between environment stages
+  const STAGE_FADE=2.4;
+  let envCur=0;             // smoothed environment stage (0..3) driving ambient colours
 
   function newRun() {
     S={
@@ -334,7 +331,8 @@
       pulseTimer:0,magnetTimer:0,birdTimer:0,
       ducks:0,duckAcc:0,otters:0
     };
-    wildlife=[];fishFx=[];fishTimer=0;
+    wildlife=[];fishFx=[];fishTimer=0;stageFade=null;
+    const pl=document.getElementById('hudPopups'); if(pl)pl.innerHTML='';
   }
   newRun();
 
@@ -392,6 +390,8 @@
 
   /* ================= FX / POPUPS ================= */
   function popup(x,y,text,color,life=1.4,big=false) {
+    // big banners never stack on top of each other (visual placement only)
+    if(big) for(let k=0;k<4;k++) { if(S.popups.some(q=>q.big&&q.life>0&&Math.abs(q.y-y)<46))y+=48; else break; }
     S.popups.push({x,y,text,color,life,max:life,big});
   }
 
@@ -509,6 +509,7 @@
       prevStageIdx=S.lastStage;
       S.lastStage=si;
       transitionT=0.9;
+      stageFade={from:prevStageIdx,t:0};
       popup(W/2,330,`GREEN PLANET · Stage ${si+1}: ${CONFIG.stages[si].name}`,'#b8f04a',3,true);
       refreshWildlife();
     }
@@ -595,10 +596,7 @@
   const hiNums=t=>t.replace(/([+-]?\d[\d,.]*(?:x|%|th|st)?)/g,'<b>$1</b>');
 
   function perkArtHtml(p) {
-    const a=PERK_ART[p.id];
-    if(!a)return '';
-    if(a.sheet)return `<div class="sp bob" style="width:${a.fw}px;height:${a.fh}px;--s:${a.s||2};background-image:url('${ASSET}${a.sheet}')"></div>`;
-    return `<img class="sp bob" style="--s:2" alt="" src="${ASSET}${a.img}">`;
+    return `<img class="sp bob" style="--s:1" alt="" src="${ASSET}icons/perk/perk_${p.id}.png">`;
   }
 
   function renderPerks() {
@@ -680,12 +678,12 @@
     refreshShop();
   }
 
-  // Shop icons: existing kit art only (placeholders for otter/tray until dedicated icons exist).
+  // Shop icons: duck + toxic reuse existing kit art; otter + tray are new (icons/shop/).
   const SHOP_ICON = {
     duck:{sheet:'wildlife/duck_swim_sheet.png',fw:56,fh:56},
-    otter:{sheet:'wildlife/fish_jump_sheet.png',fw:80,fh:72,s:1,x:160},
+    otter:{img:'icons/shop/shop_otter.png',s:.8},
     toxic:{img:'icons/icon_toxic.png'},
-    tray:{img:'trash/box.png'}
+    tray:{img:'icons/shop/shop_tray.png',s:.8}
   };
   function shopIconHtml(k) {
     const a=SHOP_ICON[k];
@@ -900,12 +898,14 @@
     }
     S.particles=S.particles.filter(q=>q.life>0);
     S.popups.forEach(p=>p.life-=dt);
-    S.popups=S.popups.filter(p=>p.life>0);
+    S.popups=S.popups.filter(p=>{ if(p.life>0)return true; if(p.el)p.el.remove(); return false; });
     S.dockFlash=S.dockFlash.map(v=>Math.max(0,v-dt));
 
     for(const f of S.fxQueue)f.t+=dt;
     S.fxQueue=S.fxQueue.filter(f=>f.t<(f.frames*f.ms)/1000);
     if(transitionT>0)transitionT=Math.max(0,transitionT-dt);
+    if(stageFade){stageFade.t+=dt;if(stageFade.t>=STAGE_FADE)stageFade=null;}
+    envCur+=(stageIndex()-envCur)*(1-Math.exp(-dt/2.2));
 
     for(const w of wildlife) {
       w.phase+=dt;
@@ -1451,22 +1451,6 @@
         ctx.stroke();
       }
 
-      // label plate: unlocked = one line; locked = two short lines so nothing overflows
-      const px=r.x+10,pw=r.w-20,py=r.y+r.h+6;
-      const cx=r.x+r.w/2;
-      if(lk) {
-        const hint=c.id==='ewaste'?'E-Waste Expert perk':c.id==='toxic'?'Shop · 10,000 EC':`Shift ${c.unlockShift}`;
-        rr(px,py,pw,38,6);
-        ctx.fillStyle='rgba(18,53,31,0.95)';ctx.fill();
-        ctx.lineWidth=2;ctx.strokeStyle='rgba(4,23,13,0.9)';ctx.stroke();
-        txt('LOCKED',cx,py+13,12,'#ffc73a','center',false,'Rubik','middle');
-        txt(hint,cx,py+28,12,'#b9cdbf','center',false,'Rubik','middle');
-      } else {
-        rr(px,py,pw,28,6);
-        ctx.fillStyle='rgba(18,53,31,0.95)';ctx.fill();
-        ctx.lineWidth=2;ctx.strokeStyle='rgba(4,23,13,0.9)';ctx.stroke();
-        txt(`${c.key} · ${c.name}`,cx,py+15,16,'#f4ffe8','center',false,'Fredoka','middle');
-      }
     });
   }
 
@@ -1669,17 +1653,71 @@
     ctx.globalAlpha=1;
   }
 
-  function drawPopups() {
-    for(const p of S.popups) {
-      const size=p.big?40:20;
-      ctx.globalAlpha=clamp(p.life/0.4,0,1);
-      // measure first so popups near the screen edge (e.g. ESCAPED at x=60) are never clipped
-      ctx.font=`800 ${size}px "Rubik","Trebuchet MS",sans-serif`;
-      const half=ctx.measureText(p.text).width/2+10;
-      const x=clamp(p.x,half,W-half);
-      txt(p.text,x,p.y,size,p.color,'center');
-    }
-    ctx.globalAlpha=1;
+  /* ================= ENVIRONMENT: ambient circles + shifting glow =================
+     Drawn into small 320x180 buffers and scaled up, so the gradients are naturally soft and cheap.
+     Colours are interpolated from envCur, which eases toward the current stage (no abrupt changes). */
+  const hex3=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+  const ENV={
+    circ:[['#6b6a2e','#5a4326'],['#7fc06a','#e0d26a'],['#4fd08a','#35cfc0'],['#7aef5a','#3fe0f0']].map(r=>r.map(hex3)),
+    glow:[['#8a7a3a','#6b4a28'],['#9ccf6a','#e6d870'],['#58e09a','#3adccc'],['#7cf560','#46e8f8']].map(r=>r.map(hex3)),
+    circAlpha:[0.30,0.30,0.31,0.33],
+    glowAlpha:[0.20,0.21,0.23,0.26]
+  };
+  const REDUCED_MOTION=window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const CIRCLES=[
+    {bx:40,by:40,r:78,ax:26,ay:10,sx:.060,sy:.047,per:19,ph:0.3},
+    {bx:140,by:24,r:66,ax:22,ay:8,sx:.052,sy:.066,per:27,ph:1.7},
+    {bx:250,by:48,r:84,ax:28,ay:12,sx:.045,sy:.058,per:23,ph:2.9},
+    {bx:60,by:122,r:72,ax:20,ay:12,sx:.070,sy:.050,per:31,ph:4.1},
+    {bx:172,by:104,r:90,ax:30,ay:10,sx:.040,sy:.062,per:17,ph:5.2},
+    {bx:282,by:132,r:70,ax:18,ay:12,sx:.058,sy:.044,per:25,ph:0.9},
+    {bx:112,by:162,r:62,ax:24,ay:8,sx:.049,sy:.071,per:21,ph:3.6}
+  ];
+  let envBuf=null,envCtx=null;
+  function envBuffer() {
+    if(!envBuf){envBuf=document.createElement('canvas');envBuf.width=320;envBuf.height=180;envCtx=envBuf.getContext('2d');}
+    envCtx.clearRect(0,0,320,180);
+    return envCtx;
+  }
+  function envMix(table,k) {
+    const f=Math.min(3,Math.floor(envCur)),c=Math.min(3,f+1),t=envCur-f;
+    const a=table[f][k],b=table[c][k];
+    return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];
+  }
+  const envNum=arr=>{const f=Math.min(3,Math.floor(envCur)),c=Math.min(3,f+1);return arr[f]+(arr[c]-arr[f])*(envCur-f);};
+  const rgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${a})`;
+  const envTime=()=>REDUCED_MOTION?0:time;
+
+  // Large soft circles, slowly drifting and fading. Sit above the scenery, below every gameplay object.
+  function drawAmbient() {
+    const b=envBuffer(),amp=envNum(ENV.circAlpha),t=envTime();
+    CIRCLES.forEach((c,i)=>{
+      const x=c.bx+Math.sin(t*c.sx+c.ph)*c.ax,y=c.by+Math.cos(t*c.sy+c.ph*1.7)*c.ay;
+      const fade=0.5+0.5*Math.sin(t*6.2832/c.per+c.ph);
+      const col=envMix(ENV.circ,i%2),a=amp*(0.3+0.7*fade);
+      const g=b.createRadialGradient(x,y,0,x,y,c.r);
+      g.addColorStop(0,rgba(col,a));g.addColorStop(0.55,rgba(col,a*0.5));g.addColorStop(1,rgba(col,0));
+      b.fillStyle=g;b.fillRect(x-c.r,y-c.r,c.r*2,c.r*2);
+    });
+    ctx.save();ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    ctx.drawImage(envBuf,0,0,W,H);ctx.restore();
+  }
+
+  // Full-screen colour wash whose hue slowly breathes between two stage colours.
+  function drawGlow() {
+    const b=envBuffer(),amp=envNum(ENV.glowAlpha),t=envTime();
+    const k=0.5+0.5*Math.sin(t*0.09);
+    const A=envMix(ENV.glow,0),B=envMix(ENV.glow,1);
+    const mix=[A[0]+(B[0]-A[0])*k,A[1]+(B[1]-A[1])*k,A[2]+(B[2]-A[2])*k];
+    const alt=[B[0]+(A[0]-B[0])*k,B[1]+(A[1]-B[1])*k,B[2]+(A[2]-B[2])*k];
+    b.fillStyle=rgba(mix,amp*0.45);b.fillRect(0,0,320,180);
+    [[0.30+0.18*Math.sin(t*0.05),0.35+0.2*Math.cos(t*0.043),mix],[0.72+0.16*Math.cos(t*0.047),0.62+0.2*Math.sin(t*0.056),alt]].forEach(([fx,fy,col])=>{
+      const x=fx*320,y=fy*180,g=b.createRadialGradient(x,y,0,x,y,150);
+      g.addColorStop(0,rgba(col,amp*1.6));g.addColorStop(1,rgba(col,0));
+      b.fillStyle=g;b.fillRect(0,0,320,180);
+    });
+    ctx.save();ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation='screen';
+    ctx.drawImage(envBuf,0,0,W,H);ctx.restore();
   }
 
   /* ================= HUD (DOM) ================= */
@@ -1696,6 +1734,51 @@
     if(hudCache[id]===w)return;
     hudCache[id]=w;
     hudEl(id).style.width=w;
+  }
+
+  // Floating score popups are DOM now (crisp text). S.popups still owns position and lifetime.
+  function syncPopups() {
+    const layer=hudEl('hudPopups');
+    for(const p of S.popups) {
+      if(!p.el) {
+        const el=document.createElement('div');
+        el.className='popup'+(p.big?' big':'');
+        el.textContent=p.text;
+        el.style.color=p.color;
+        layer.appendChild(el);
+        p.el=el;
+      }
+      if(!p.w)p.w=p.el.offsetWidth;
+      const half=p.w/2+10;
+      const x=clamp(p.x,half,W-half);
+      p.el.style.transform=`translate(${Math.round(x-p.w/2)}px,${Math.round(p.y-(p.big?34:17))}px)`;
+      p.el.style.opacity=clamp(p.life/0.4,0,1);
+    }
+  }
+
+  // Dock name plates (DOM): built once, text refreshed only when lock state changes.
+  let dockLabelEls=null;
+  function syncDockLabels() {
+    const box=hudEl('hudDocks');
+    if(!dockLabelEls) {
+      dockLabelEls=CATS.map((c,i)=>{
+        const r=dockRect(i),el=document.createElement('div');
+        el.className='dlabel';
+        el.style.cssText=`left:${r.x+10}px;top:${r.y+r.h+6}px;width:${r.w-20}px`;
+        box.appendChild(el);
+        return el;
+      });
+    }
+    CATS.forEach((c,i)=>{
+      const lk=!unlocked(c);
+      const sig=lk?'L':'U';
+      const el=dockLabelEls[i];
+      if(el._sig===sig)return;
+      el._sig=sig;
+      const hint=c.id==='ewaste'?'E-Waste Expert perk':c.id==='toxic'?'Shop · 10,000 EC':`Shift ${c.unlockShift}`;
+      el.className='dlabel'+(lk?' locked':'');
+      el.innerHTML=lk?`<span class="dl">LOCKED</span><span class="dh">${hint}</span>`:`<span class="dkey">${c.key}</span><span class="dname">${c.name}</span>`;
+    });
   }
 
   function updateHud() {
@@ -1747,6 +1830,8 @@
     }
 
     setText('hTrayLab',`HOLD ${S.holding.filter(Boolean).length}/${S.holdingMax}`);
+    syncDockLabels();
+    syncPopups();
   }
 
   $('btnPause').onclick=function(){pause();this.blur();};
@@ -1758,25 +1843,33 @@
     if(!assetsReady)return;
 
     const worldStage=stageIndex();
-    drawStageBackground(worldStage);
+    if(stageFade) {
+      // smooth crossfade between environment stages (replaces the old white flash)
+      drawStageBackground(stageFade.from);
+      const k=clamp(stageFade.t/STAGE_FADE,0,1);
+      ctx.globalAlpha=k*k*(3-2*k);
+      drawStageBackground(worldStage);
+      ctx.globalAlpha=1;
+    } else {
+      drawStageBackground(worldStage);
+    }
+    drawAmbient();
     drawRecoveryDetails(worldStage);
     drawEscapePulse();
     drawDocks();
     drawItems();
     drawWildlife();
+    drawGlow();
     drawMurk();
     drawFxQueue();
     drawParticles();
 
     if(mode==='playing'||mode==='paused')drawHoldingTray();
 
-    if(mode!=='menu') {
-      drawVignette();
-      drawPopups();
-    }
+    if(mode!=='menu')drawVignette();
 
     if(transitionT>0) {
-      ctx.fillStyle=`rgba(255,255,255,${transitionT*0.65})`;
+      ctx.fillStyle=`rgba(255,255,255,${transitionT*0.18})`;
       ctx.fillRect(0,0,W,H);
     }
   }
