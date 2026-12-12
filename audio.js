@@ -5,18 +5,20 @@
   const A = { ctx:null, ready:false, sfxOn:true, musicOn:true, names:[] };
   let ctx, master, sfxBus, musBus, musLP, ambBus, ambLP, noiseW, noiseP;
   let amb = null, tickTimer = null;
+  const vol = { music:0.8, sfx:0.8, amb:0.8 };
   const scene = { mode:'menu', stage:0, overflow:0, slowed:false, wx:'clear', wxk:0, paused:false };
 
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   try {
     const s = JSON.parse(localStorage.getItem('ecosort_audio') || '{}');
     if (s.sfx === false) A.sfxOn = false;
     if (s.music === false) A.musicOn = false;
+    ['music','sfx','amb'].forEach(k => { if (typeof s['v_'+k] === 'number') vol[k] = clamp(s['v_'+k], 0, 1); });
   } catch (e) {}
-  const save = () => { try { localStorage.setItem('ecosort_audio', JSON.stringify({ sfx:A.sfxOn, music:A.musicOn })); } catch (e) {} };
+  const save = () => { try { localStorage.setItem('ecosort_audio', JSON.stringify({ sfx:A.sfxOn, music:A.musicOn, v_music:vol.music, v_sfx:vol.sfx, v_amb:vol.amb })); } catch (e) {} };
 
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   /* ---------- graph ---------- */
   A.init = function (c) {
@@ -25,12 +27,12 @@
     comp.threshold.value = -14; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.18;
     master = ctx.createGain(); master.gain.value = 0.9;
     master.connect(comp); comp.connect(ctx.destination);
-    sfxBus = ctx.createGain(); sfxBus.gain.value = A.sfxOn ? 1.5 : 0; sfxBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = A.sfxOn ? 1.5 * vol.sfx : 0; sfxBus.connect(master);
     musLP = ctx.createBiquadFilter(); musLP.type = 'lowpass'; musLP.frequency.value = 18000;
-    musBus = ctx.createGain(); musBus.gain.value = A.musicOn ? 0.4 : 0;
+    musBus = ctx.createGain(); musBus.gain.value = A.musicOn ? 0.4 * vol.music : 0;
     musLP.connect(musBus); musBus.connect(master);
     ambLP = ctx.createBiquadFilter(); ambLP.type = 'lowpass'; ambLP.frequency.value = 18000;
-    ambBus = ctx.createGain(); ambBus.gain.value = A.sfxOn ? 0.7 : 0;
+    ambBus = ctx.createGain(); ambBus.gain.value = A.sfxOn ? 0.7 * vol.amb : 0;
     ambLP.connect(ambBus); ambBus.connect(master);
 
     const sr = ctx.sampleRate;
@@ -61,7 +63,7 @@
       return { g, chain };
     };
     const river = mk(noiseP, [['lowpass', 650, 0.5]]);
-    const rain = mk(noiseP, [['highpass', 900, 0.5], ['lowpass', 9000, 0.5]]);
+    const rain = mk(noiseP, [['highpass', 650, 0.5], ['lowpass', 5200, 0.5]]);
     const wind = mk(noiseW, [['bandpass', 420, 0.9]]);
     const lfo = ctx.createOscillator(), lg = ctx.createGain(); lfo.frequency.value = 0.13; lg.gain.value = 260;
     lfo.connect(lg); lg.connect(wind.chain[0].frequency); lfo.start();
@@ -115,22 +117,28 @@
     trayOut(t) { osc('triangle', 520, 880, t, .08, .2); osc('sine', 880, 1320, t + .05, .07, .1); },
     plop(t) { osc('sine', 420, 110, t, .16, .28); nz(t, .18, .14, 'bandpass', 900, 300, 2); },
     sort(t, a = {}) {
-      const i = clamp((a.combo || 1) - 1, 0, LADDER.length - 1), f = mtof(72 + LADDER[i]);
-      osc('sine', f, f, t, .3, .26); osc('triangle', f * 2, f * 2, t, .18, .09);
-      osc('square', f * 2, f * 2, t + .06, .1, .04, null, { lp: 4000 });
-      nz(t, .22, .15, 'bandpass', 2200, 800, .8);
+      // pentatonic ladder that bounces up and down inside ~1.5 octaves, so long streaks never get shrill
+      const PENT = [0, 2, 4, 7, 9], n = Math.max(0, (a.combo || 1) - 1), span = 7;
+      const k = n % (span * 2); const idx = k <= span ? k : span * 2 - k;
+      const semi = PENT[idx % 5] + 12 * Math.floor(idx / 5), m = 62 + semi + (Math.random() < .5 ? 0 : 0);
+      const f = mtof(m), hi = clamp(1 - (m - 62) / 30, .35, 1);
+      osc('sine', f, f, t, .26, .26); osc('triangle', f * 2, f * 2, t, .14, .07 * hi);
+      nz(t, .2, .13, 'bandpass', 1800, 700, .8);
+      if (n >= 7) osc('sine', f / 2, f / 2, t, .2, .1);            // deeper body on long streaks instead of more treble
       if (a.type === 'golden') SFX.goldenRecycle(t + .05);
     },
     sortAuto(t) { osc('triangle', 600, 900, t, .12, .16); nz(t, .2, .12, 'bandpass', 2000, 700, .8); },
     wrong(t) { osc('sawtooth', 160, 70, t, .28, .22, null, { lp: 900 }); osc('square', 120, 60, t, .28, .1, null, { lp: 600 }); nz(t, .15, .1, 'lowpass', 700, 200); },
     comboUp(t, mult = 2) {
-      const b = 72 + Math.min(mult, 15);
-      [0, 4, 7, 12].forEach((s, i) => osc('triangle', mtof(b + s), mtof(b + s), t + i * .07, .22, .16, null, { lp: 3500 }));
-      if (mult >= 5) bell(b + 19, t + .3, .12, .6);
-      nz(t, .4, .06, 'highpass', 5000, 9000, 1, null, { rise: true });
+      // bigger multipliers get a richer chord, not a higher one
+      const tier = mult >= 15 ? 3 : mult >= 8 ? 2 : mult >= 5 ? 1 : 0, b = [64, 65, 67, 69][tier];
+      [0, 4, 7, 12].forEach((st, i) => osc('triangle', mtof(b + st), mtof(b + st), t + i * .075, .26, .14, null, { lp: 2600 }));
+      if (tier >= 1) osc('sine', mtof(b - 24), mtof(b - 24), t, .5, .24);
+      if (tier >= 2) [0, 4, 7].forEach(st => osc('triangle', mtof(b - 12 + st), mtof(b - 12 + st), t + .3, .9, .06, null, { lp: 1500, attack: .08 }));
+      if (tier >= 3) { bell(b + 12, t + .32, .07, 1.2); nz(t + .05, .5, .06, 'lowpass', 600, 120, 1, null, { pink: true }); }
     },
     comboBreak(t) { osc('sine', 500, 120, t, .35, .16); nz(t, .3, .08, 'lowpass', 1200, 200); },
-    goldenRecycle(t) { [88, 91, 95, 100].forEach((m, i) => bell(m, t + i * .08, .12, .9)); nz(t, .7, .08, 'highpass', 6000, 9000, 1, null, { rise: true }); },
+    goldenRecycle(t) { [76, 79, 83, 88].forEach((m, i) => bell(m, t + i * .09, .1, .9)); },
     bonus(t) { bell(79, t, .14, .6); bell(86, t + .1, .14, .8); },
     slowmo(t) {
       nz(t, .45, .22, 'bandpass', 300, 3000, 1.2, null, { rise: true });
@@ -184,7 +192,7 @@
     crack(t) { nz(t, .1, .22, 'highpass', 4000, 0, 1); },
     thunder(t, a = {}) {
       t += a.delay || 0;
-      nz(t, 3.2, .5, 'lowpass', 500, 70, .7, null, { pink: true }); nz(t + .05, .5, .3, 'lowpass', 1800, 300); osc('sine', 55, 30, t, 2.5, .28);
+      nz(t, 3.2, .38, 'lowpass', 500, 70, .7, null, { pink: true }); nz(t + .05, .5, .3, 'lowpass', 1800, 300); osc('sine', 55, 30, t, 2.5, .28);
     }
   };
   A.names = Object.keys(SFX);
@@ -260,9 +268,9 @@
     musLP.frequency.setTargetAtTime(filt, t, .1); ambLP.frequency.setTargetAtTime(scene.paused ? 600 : 18000, t, .1);
     const live = playing || scene.paused;
     amb.river.g.gain.setTargetAtTime(m === 'menu' ? .05 : live ? .13 : .02, t, .5);
-    const rainLvl = live ? wk * (wx === 'storm' ? .6 : wx === 'rain' ? .38 : 0) : 0;
+    const rainLvl = live ? wk * (wx === 'storm' ? .24 : wx === 'rain' ? .12 : 0) : 0;
     amb.rain.g.gain.setTargetAtTime(rainLvl, t, .6);
-    const windLvl = live ? wk * ({ storm: .35, fog: .1, haze: .08, rain: .08 }[wx] || 0) : 0;
+    const windLvl = live ? wk * ({ storm: .22, fog: .08, haze: .06, rain: .05 }[wx] || 0) : 0;
     amb.wind.g.gain.setTargetAtTime(windLvl, t, .8);
     const padLvl = live ? wk * ({ fog: .07, haze: .05 }[wx] || 0) : 0;
     amb.padG.gain.setTargetAtTime(padLvl, t, 1);
@@ -270,8 +278,8 @@
     if (!live) return;
     if (!scene.paused) {
       if ((wx === 'rain' || wx === 'storm') && wk > .3 && t > amb.nextDrop) {
-        amb.nextDrop = t + rnd(.05, .25);
-        osc('sine', rnd(1800, 4200), rnd(900, 2000), t, .03, .03 * wk, ambLP, { pan: rnd(-.8, .8) });
+        amb.nextDrop = t + rnd(.12, .45);
+        osc('sine', rnd(1500, 3200), rnd(900, 1800), t, .03, .012 * wk, ambLP, { pan: rnd(-.8, .8) });
       }
       if (scene.stage >= 1 && playing && t > amb.nextBird) {
         amb.nextBird = t + rnd(5, 12) / (1 + scene.stage * .5) / Math.max(.15, 1 - wk);
@@ -288,8 +296,14 @@
 
   /* ---------- scene / ui ---------- */
   A.setScene = o => Object.assign(scene, o);
-  A.setMusic = on => { A.musicOn = !!on; if (A.ready) musBus.gain.setTargetAtTime(on ? .4 : 0, ctx.currentTime, .05); save(); sync(); };
-  A.setSfx = on => { A.sfxOn = !!on; if (A.ready) { sfxBus.gain.setTargetAtTime(on ? 1.5 : 0, ctx.currentTime, .05); ambBus.gain.setTargetAtTime(on ? .7 : 0, ctx.currentTime, .05); } save(); sync(); };
+  const applyVol = () => { if (!A.ready) return; const t = ctx.currentTime;
+    musBus.gain.setTargetAtTime(A.musicOn ? .4 * vol.music : 0, t, .05);
+    sfxBus.gain.setTargetAtTime(A.sfxOn ? 1.5 * vol.sfx : 0, t, .05);
+    ambBus.gain.setTargetAtTime(A.sfxOn ? .7 * vol.amb : 0, t, .05); };
+  A.getVolumes = () => ({ music: vol.music, sfx: vol.sfx, amb: vol.amb });
+  A.setVolume = (k, v) => { if (!(k in vol)) return; vol[k] = clamp(+v || 0, 0, 1); applyVol(); save(); };
+  A.setMusic = on => { A.musicOn = !!on; applyVol(); save(); sync(); };
+  A.setSfx = on => { A.sfxOn = !!on; applyVol(); save(); sync(); };
   A.unlock = function () {
     if (!A.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;

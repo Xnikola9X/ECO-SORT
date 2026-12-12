@@ -67,6 +67,7 @@
 
       <button class="btn" id="btnPlay">PLAY</button>
       <button class="btn alt" id="btnHow">How to Play</button>
+      <button class="btn alt" id="btnSettings">Settings</button>
       <button class="btn alt" id="btnCredits">Credits</button>
 
       <div class="panel hidden" id="howPanel">
@@ -89,6 +90,7 @@
     <div class="overlay hidden" id="pause">
       <h1 class="logo small">PAUSED</h1>
       <button class="btn" id="btnResume">Resume</button>
+      <button class="btn alt" id="btnSettingsPause">Settings</button>
       <button class="btn alt" id="btnRestart">Restart</button>
       <button class="btn alt" id="btnMenuPause">Main Menu</button>
     </div>
@@ -106,11 +108,18 @@
         <img class="title-img small" src="assets/ecosort_kit/ui/t_shop.png" alt="RIVER SHOP"
           onerror="this.replaceWith(Object.assign(document.createElement('h1'),{className:'logo tiny',textContent:'RIVER SHOP'}))">
         <div class="ec-top"><span class="lab">ECO CREDITS</span><span class="num gold" id="shopEc"></span></div>
+        <button class="pnl gold tree-btn" id="btnTree" aria-label="Open skill tree">
+          <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 35V22M20 22L10 14M20 22l10-8M20 22V9" stroke="#3d2708" stroke-width="3.5" stroke-linecap="round" fill="none"/><circle cx="20" cy="8" r="4.5" fill="#fff6c2" stroke="#3d2708" stroke-width="2.5"/><circle cx="9" cy="13" r="4.5" fill="#b8f24a" stroke="#3d2708" stroke-width="2.5"/><circle cx="31" cy="13" r="4.5" fill="#9ccbff" stroke="#3d2708" stroke-width="2.5"/><circle cx="20" cy="35" r="4" fill="#ffd23f" stroke="#3d2708" stroke-width="2.5"/></svg>
+          <span><b>SKILL TREE</b><em id="treeHint"></em></span>
+        </button>
       </div>
 
       <div class="shop-cols">
         <div class="col">
-          <h3>Hire a crew &amp; upgrade</h3>
+          <div class="shop-tabs" id="shopTabs">
+            <button class="tab on" data-tab="crew">Crew</button>
+            <button class="tab" data-tab="upgrades">Upgrades</button>
+          </div>
           <div id="shopList"></div>
         </div>
 
@@ -134,6 +143,29 @@
       </div>
 
       <button class="btn" id="btnNext">START NEXT SHIFT</button>
+    </div>
+
+    <!-- Skill tree (opened from the shop) -->
+    <div class="overlay hidden" id="tree">
+      <div class="tree-head">
+        <h1 class="logo tiny">SKILL TREE</h1>
+        <div class="ec-top"><span class="lab">ECO CREDITS</span><span class="num gold" id="treeEc"></span></div>
+        <button class="btn alt small-btn back-btn" id="btnTreeBack">Back</button>
+      </div>
+      <p class="muted" id="treeNote">Skills last for the whole run. Capstones unlock at planet milestones.</p>
+      <div class="branches" id="treeBranches"></div>
+    </div>
+
+    <!-- Settings -->
+    <div class="overlay hidden" id="settings">
+      <h1 class="logo small">SETTINGS</h1>
+      <div class="panel set-panel">
+        <label class="set-row"><span>Music volume</span><input type="range" min="0" max="100" value="80" id="volMusic"><b id="volMusicV">80%</b></label>
+        <label class="set-row"><span>Sound effects</span><input type="range" min="0" max="100" value="80" id="volSfx"><b id="volSfxV">80%</b></label>
+        <label class="set-row"><span>Ambience &amp; weather</span><input type="range" min="0" max="100" value="80" id="volAmb"><b id="volAmbV">80%</b></label>
+        <p class="muted set-note">Shortcuts: M mutes sound effects, N mutes music.</p>
+      </div>
+      <button class="btn" id="btnSettingsBack">Back</button>
     </div>
 
     <!-- Game over -->

@@ -71,6 +71,20 @@
     {id:'wildlife',name:'Wildlife Helpers',rarity:'rare',color:'#9ee06a',text:'A bird removes the trash closest to escaping every 20 seconds.'},
     {id:'circular',name:'Circular Economy',rarity:'common',color:'#6fd6b0',text:'Every fifth consecutive correct sort pays a 50% bonus.'},
     {id:'ewaste',name:'E-Waste Expert',rarity:'rare',color:'#a06cf0',text:'Unlocks the E-Waste dock now and adds e-waste to the river.'},
+    {id:'overtime',name:'Overtime',rarity:'common',color:'#8fd3ff',text:'Every shift lasts 5 seconds longer.'},
+    {id:'glass',name:'Glassblower',rarity:'common',color:'#4fd6c8',text:'All glass rewards get a 1.5x multiplier.'},
+    {id:'scrap',name:'Scrap Dealer',rarity:'common',color:'#c3ccd4',text:'All metal rewards get a 1.5x multiplier.'},
+    {id:'calm',name:'Calm Waters',rarity:'common',color:'#7ac7e8',text:'The river flows 10% slower.'},
+    {id:'keeper',name:'Streak Keeper',rarity:'rare',color:'#9ccbff',text:'The first mistake each shift does not break your streak.'},
+    {id:'lucky',name:'Lucky Sorter',rarity:'rare',color:'#7ed957',text:'15% of correct sorts pay double.'},
+    {id:'valve',name:'Overflow Valve',rarity:'rare',color:'#ff9a6a',text:'Escaped trash adds 35% less overflow.'},
+    // ---- milestone perks: only offered after the planet reaches stage 2, 3 and 4 ----
+    {id:'midas',name:'Midas Touch',rarity:'epic',tier:1,color:'#ffd23f',text:'All sorts pay +60% Eco Credits.'},
+    {id:'echo',name:'Echo Sort',rarity:'epic',tier:1,color:'#6fe0d0',text:'30% of correct sorts also sort the nearest item of the same type.'},
+    {id:'overdrive',name:'Overdrive',rarity:'epic',tier:2,color:'#ff9a3a',text:'Streak multipliers arrive twice as fast.'},
+    {id:'floodgate',name:'Floodgate',rarity:'epic',tier:2,color:'#6fb8ff',text:'Wrong docks never add overflow. Streaks still break.'},
+    {id:'planetary',name:'Planetary Boom',rarity:'epic',tier:3,color:'#7cf560',text:'All Eco Credit rewards are doubled.'},
+    {id:'zen',name:'River Zen',rarity:'epic',tier:3,color:'#f2a6d8',text:'Escapes add half the overflow, and overflow drains 1% every 5 seconds.'},
     {id:'pride',name:'Sorting Pride',rarity:'repeat',repeatable:true,color:'#b8f04a',text:'+10% Eco Credits from all sorts. Stacks.'},
     {id:'tidy',name:'Tidy Banks',rarity:'repeat',repeatable:true,color:'#b8f04a',text:'Overflow -4% at the start of each shift. Stacks.'},
     {id:'fund',name:'Eco Fund',rarity:'repeat',repeatable:true,color:'#b8f04a',text:'+60 EC at the start of each shift. Stacks.'}
@@ -103,6 +117,42 @@
     toxic:['toxic']
   };
 
+  /* ================= SKILL TREE (bought with EC, lasts the whole run) ================= */
+  const SKILLS=[
+    {id:'s_hands',br:'sort',name:'Steady Hands',cost:500,g:'check',text:'+8% Eco Credits from all sorts.'},
+    {id:'s_reflex',br:'sort',req:'s_hands',name:'Sharp Reflexes',cost:1500,g:'bolt',text:'Streak multipliers arrive 1 sort sooner.'},
+    {id:'s_precision',br:'sort',req:'s_reflex',name:'Precision Sorting',cost:3500,g:'target',text:'Wrong docks add 40% less overflow.'},
+    {id:'s_master',br:'sort',req:'s_precision',name:'Master Sorter',cost:8000,g:'star',text:'+12% Eco Credits from all sorts.'},
+    {id:'s_harmony',br:'sort',req:'s_master',stage:1,name:'Perfect Harmony',cost:25000,g:'crown',text:'+25% Eco Credits from all sorts.'},
+    {id:'e_pocket',br:'eco',name:'Pocket Change',cost:400,g:'coin',text:'+50 EC at the start of every shift.'},
+    {id:'e_compound',br:'eco',req:'e_pocket',name:'Compound Interest',cost:2000,g:'chart',text:'Each shift starts with 1% of your invested EC.'},
+    {id:'e_dividend',br:'eco',req:'e_compound',name:'Recycling Dividend',cost:4500,g:'paw',text:'Otters earn 50% more.'},
+    {id:'e_phil',br:'eco',req:'e_dividend',name:'Philanthropist',cost:9000,g:'heart',text:'The first 10 sorts of each shift pay double.'},
+    {id:'e_patron',br:'eco',req:'e_phil',stage:2,name:'Planet Patron',cost:40000,g:'globe',text:'Ducks and otters work twice as fast.'},
+    {id:'r_current',br:'river',name:'Gentle Current',cost:500,g:'wave',text:'The river flows 6% slower.'},
+    {id:'r_banks',br:'river',req:'r_current',name:'Wider Banks',cost:1800,g:'bricks',text:'Escaped trash adds 20% less overflow.'},
+    {id:'r_hour',br:'river',req:'r_banks',name:'Extra Hour',cost:3500,g:'clock',text:'Shifts last 5 seconds longer.'},
+    {id:'r_drain',br:'river',req:'r_hour',name:'Tidal Flush',cost:8000,g:'drop',text:'Overflow drains 1% every 10 seconds.'},
+    {id:'r_guardian',br:'river',req:'r_drain',stage:3,name:'River Guardian',cost:60000,g:'shield',text:'Once per run, 100% overflow resets to 50% instead of ending the run.'}
+  ];
+  const BRANCHES=[{id:'sort',name:'Sorting'},{id:'eco',name:'Economy'},{id:'river',name:'River'}];
+  const GLYPH={
+    check:'<path d="M5 12.5l4.5 4.5L19 7"/>',bolt:'<path d="M13 3L6 13h5l-1 8 8-11h-5z"/>',
+    target:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
+    star:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8L3.5 9.7l5.9-.8z"/>',
+    crown:'<path d="M4 18h16M5 17l-1-9 5 4 3-6 3 6 5-4-1 9z"/>',
+    coin:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7v10M9.5 9.5h4a1.8 1.8 0 010 3.6h-3a1.8 1.8 0 000 3.6h4"/>',
+    chart:'<path d="M4 19V5M4 19h16M7 15l4-4 3 3 5-6"/>',
+    paw:'<circle cx="8" cy="9" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="16" cy="9" r="1.8"/><path d="M12 11.5c-3 0-5 3-4.5 5.2.4 1.6 2 1.8 4.5 1.8s4.1-.2 4.5-1.8c.5-2.200-1.500-5.200-4.500-5.200z"/>',
+    heart:'<path d="M12 19.500S4 14.500 4 9.200C4 6.500 6 5 8.200 5 10 5 11.300 6 12 7.300 12.700 6 14 5 15.800 5 18 5 20 6.500 20 9.200c0 5.300-8 10.300-8 10.300z"/>',
+    globe:'<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c-3 3-3 14 0 17M12 3.500c3 3 3 14 0 17"/>',
+    wave:'<path d="M3 9c2.500-3 4.500-3 6 0s3.500 3 6 0 4.500-3 6 0M3 15c2.500-3 4.500-3 6 0s3.500 3 6 0 4.500-3 6 0"/>',
+    bricks:'<path d="M4 6h16v12H4zM4 12h16M10 6v6M15 12v6"/>',
+    clock:'<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>',
+    drop:'<path d="M12 3.500c4 5 6 7.500 6 10.500a6 6 0 01-12 0c0-3 2-5.500 6-10.500z"/>',
+    shield:'<path d="M12 3.500l7 2.500v6c0 4.200-3 7.200-7 8.500-4-1.300-7-4.300-7-8.500V6z"/><path d="M9 12l2.200 2.200L15.500 10"/>'
+  };
+
   /* ---- UI-only lookup tables (presentation; no gameplay data) ---- */
   // Perk card art: an existing kit sprite (or sheet frame) shown on a stage crop.
   // These are PLACEHOLDERS until dedicated perk icons are made.
@@ -115,7 +165,7 @@
     leaf:'<path d="M8 32C8 14 18 8 34 8c0 16-6 26-24 26Z" fill="#b8f24a" stroke="#06190e" stroke-width="3"/><path d="M10 30L26 14" stroke="#06190e" stroke-width="3"/>',
     bolt:'<path d="M23 4L9 22h9l-3 14 15-20h-10Z" fill="#ffd240" stroke="#06190e" stroke-width="3"/>'
   };
-  const PERK_BADGE = {golden:'coin',magnet:'magnet',pulse:'pulse',goldentrash:'coin',paper:'leaf',wildlife:'leaf',circular:'pulse',ewaste:'bolt',pride:'coin',tidy:'leaf',fund:'coin'};
+  const PERK_BADGE = {golden:'coin',magnet:'magnet',pulse:'pulse',goldentrash:'coin',paper:'leaf',wildlife:'leaf',circular:'pulse',ewaste:'bolt',pride:'coin',tidy:'leaf',fund:'coin',overtime:'pulse',glass:'leaf',scrap:'magnet',calm:'pulse',keeper:'bolt',lucky:'coin',valve:'pulse',midas:'coin',echo:'pulse',overdrive:'bolt',floodgate:'pulse',planetary:'leaf',zen:'leaf'};
   const PIPS = {common:1,rare:2,epic:3,repeat:0};
   const RARITY_LABEL = {common:'COMMON',rare:'RARE',epic:'EPIC',repeat:'UPGRADE'};
   const CARD_TILT = ['-2deg','0deg','2deg'];
@@ -250,7 +300,7 @@
   };
   const multFor=c=>{
     let m=1;
-    for (const [min,mx] of CONFIG.combo) if(c>=min)m=mx;
+    for (const [min,mx] of comboTable()) if(c>=min)m=mx;
     return m;
   };
   const unlocked=c=>{
@@ -258,7 +308,7 @@
     if(c.id==='toxic')return !!S.unlocks.toxic;
     return c.unlockShift<=S.shift||!!S.unlocks[c.id];
   };
-  const shiftLen=()=>CONFIG.shiftLen[Math.min(S.shift-1,CONFIG.shiftLen.length-1)];
+  const shiftLen=()=>CONFIG.shiftLen[Math.min(S.shift-1,CONFIG.shiftLen.length-1)]+5*pc('overtime')+5*sk('r_hour');
   const shiftSpawnInterval=()=>Math.max(CONFIG.spawn.min,CONFIG.spawn.start-(S.shift-1)*CONFIG.spawn.drop);
   const shiftSpeed=()=>CONFIG.speed.start+(S.shift-1)*CONFIG.speed.perShift;
   const pc=id=>S.perks[id]||0;
@@ -296,17 +346,31 @@
     return Math.round(CONFIG.holdingUpgradeCost*Math.pow(1.8,Math.max(0,S.holdingMax-CONFIG.holdingBase)));
   }
 
+  const sk=id=>S.skills[id]?1:0;
   function mods() {
     const inv=S.invested;
     const has=k=>inv>=k;
+    const penalty=(has(8000)?0.75:1)*(has(250000)?0.75:1);
     return {
-      reward:1+(has(2000)?0.10:0)+(has(15000)?0.10:0)+(has(100000)?0.15:0)+0.10*pc('pride'),
+      reward:1+(has(2000)?0.10:0)+(has(15000)?0.10:0)+(has(100000)?0.15:0)+0.10*pc('pride')
+        +0.08*sk('s_hands')+0.12*sk('s_master')+0.25*sk('s_harmony')+0.05*S.depots,
       goldenMult:has(5000)?2:1,
-      penalty:(has(8000)?0.75:1)*(has(250000)?0.75:1),
-      otter:has(40000)?2:1,
-      speed:has(500000)?0.9:1,
+      penalty,
+      wrongPen:penalty*(sk('s_precision')?0.6:1)*(hasPerk('floodgate')?0:1),
+      escapePen:penalty*(sk('r_banks')?0.8:1)*(hasPerk('valve')?0.65:1)*(hasPerk('zen')?0.5:1),
+      otter:(has(40000)?2:1)*(sk('e_dividend')?1.5:1)*(sk('e_patron')?2:1),
+      speed:(has(500000)?0.9:1)*Math.pow(0.9,pc('calm'))*(sk('r_current')?0.94:1)*(1-0.04*S.booms),
       spawnGap:has(750000)?1.15:1
     };
+  }
+  // streak thresholds after Overdrive / Sharp Reflexes
+  function comboTable() {
+    return CONFIG.combo.map(([m,x])=>{
+      let mm=m;
+      if(mm>1&&hasPerk('overdrive'))mm=Math.ceil(mm/2);
+      if(mm>1&&sk('s_reflex'))mm=Math.max(1,mm-1);
+      return [mm,x];
+    });
   }
 
   /* ================= AUDIO SHIM ================= */
@@ -342,7 +406,9 @@
       perks:{},unlocks:{},perkOffers:[],
       plasticSorts:0,correctTotal:0,
       pulseTimer:0,magnetTimer:0,birdTimer:0,
-      ducks:0,duckAcc:0,otters:0
+      ducks:0,duckAcc:0,otters:0,
+      skills:{},drones:0,droneAcc:0,barges:0,booms:0,depots:0,
+      keeperUsed:false,shiftSorts:0,guardianUsed:false,pendingTiers:[]
     };
     wildlife=[];fishFx=[];fishTimer=0;stageFade=null;
     WX.type='clear';WX.target=0;WX.k=0;WX.drops.length=0;WX.rings.length=0;WX.flash=0;WX.bolt=null;
@@ -432,10 +498,10 @@
     return type==='golden'?CONFIG.goldenValue:CATS.find(c=>c.id===type).value;
   }
   function typeMult(type) {
-    return type==='paper'&&hasPerk('paper')?1.5:1;
+    return (type==='paper'&&hasPerk('paper')?1.5:1)*(type==='glass'&&hasPerk('glass')?1.5:1)*(type==='metal'&&hasPerk('scrap')?1.5:1);
   }
   function rewardMod(type) {
-    return typeMult(type)*mods().reward;
+    return typeMult(type)*mods().reward*(hasPerk('midas')?1.6:1)*(hasPerk('planetary')?2:1)*(sk('e_phil')&&S.shiftSorts<10?2:1);
   }
 
   function addEc(amount,x,y,text,color) {
@@ -459,7 +525,12 @@
       }
     }
 
-    const modFactor=rewardMod(type);
+    let modFactor=rewardMod(type);
+    if(hasPerk('lucky')&&Math.random()<0.15) {
+      modFactor*=2;
+      popup(it.x,it.y-84,'LUCKY x2!','#7ed957',1.3,true);
+    }
+    S.shiftSorts++;
     const reward=Math.round(base*mult*modFactor);
     removeItem(it);
     snd('sort',{combo:S.combo,type});
@@ -477,6 +548,10 @@
     addEc(reward,it.x,it.y-30,`${base} × ${mult}${factorTxt} = +${reward} EC`,'#ffd23f');
     burst(it.x,it.y,type==='golden'?'#ffd23f':CATS.find(c=>c.id===type).color);
 
+    if(hasPerk('echo')&&Math.random()<0.3) {
+      const e=closestToEscape(type==='golden'?null:type);
+      if(e)autoSort(e,'ECHO');
+    }
     if(hasPerk('circular')&&S.combo%CONFIG.circularEvery===0) {
       const bonus=Math.round(valueOf(type)*0.5*modFactor);
       addEc(bonus,it.x,it.y+20,`CIRCULAR +${bonus} EC`,'#6fd6b0');
@@ -498,31 +573,40 @@
     const reward=Math.round(valueOf(it.type)*rewardMod(it.type));
     removeItem(it);
     S.sorted++;S.bestMult=Math.max(S.bestMult,1);
-    snd(label==='DUCK'?'quack':label==='MAGNET'?'magnet':'sortAuto');
+    snd(label==='DUCK'?'quack':label==='MAGNET'?'magnet':label==='ECHO'?'bonus':'sortAuto');
     addEc(reward,it.x,it.y-30,`${label} +${reward} EC`,'#9ee06a');
     burst(it.x,it.y,'#9ee06a');
     fxAt('burstGreen',it.x,it.y);
   }
 
+  // Streak Keeper: the first mistake each shift keeps the streak alive.
+  function breakStreak() {
+    if(hasPerk('keeper')&&!S.keeperUsed&&S.combo>0) {
+      S.keeperUsed=true;
+      popup(W/2,430,'STREAK SAVED','#9ccbff',1.4,true);
+      return;
+    }
+    if(S.combo>=3)snd('comboBreak');
+    S.combo=0;
+  }
   function wrongSort(it,p) {
     snd('wrong');
-    if(S.combo>=3)snd('comboBreak');
-    S.combo=0;S.wrong++;
-    S.overflow=Math.min(CONFIG.overflow.max,S.overflow+CONFIG.overflow.wrong*mods().penalty);
+    breakStreak();
+    S.wrong++;
+    S.overflow=Math.min(CONFIG.overflow.max,S.overflow+CONFIG.overflow.wrong*mods().wrongPen);
     it.flash=0.6;
     dropInRiver(it,p);
     fxAt('poofBad',it.x,it.y);
-    popup(it.x,it.y-30,`WRONG DOCK +${Math.round(CONFIG.overflow.wrong*mods().penalty)}%`,'#ff5a4a',1.4);
+    popup(it.x,it.y-30,`WRONG DOCK +${Math.round(CONFIG.overflow.wrong*mods().wrongPen)}%`,'#ff5a4a',1.4);
   }
 
   function escapeItem(it) {
     S.escaped++;
     const base=it.type==='golden'?CONFIG.overflow.golden:CONFIG.overflow.escape;
-    const amount=Math.round(base*mods().penalty);
+    const amount=Math.round(base*mods().escapePen);
     S.overflow=Math.min(CONFIG.overflow.max,S.overflow+amount);
     snd('escape');
-    if(S.combo>=3)snd('comboBreak');
-    S.combo=0;
+    breakStreak();
     popup(60,it.y,`ESCAPED +${amount}%`,'#ff7a5a',1.4);
   }
 
@@ -535,6 +619,7 @@
       transitionT=0.9;
       stageFade={from:prevStageIdx,t:0};
       snd('stageUp');
+      for(let t=prevStageIdx+1;t<=si;t++)S.pendingTiers.push(t);
       popup(W/2,330,`GREEN PLANET · Stage ${si+1}: ${CONFIG.stages[si].name}`,'#b8f04a',3,true);
       refreshWildlife();
     }
@@ -548,7 +633,7 @@
   }
 
   /* ================= FLOW ================= */
-  const OVERLAYS=['menu','pause','perk','shop','over','victory'];
+  const OVERLAYS=['menu','pause','perk','shop','tree','settings','over','victory'];
   function showOverlay(id) {
     OVERLAYS.forEach(o=>$(o).classList.toggle('hidden',o!==id));
   }
@@ -604,8 +689,19 @@
   }
 
   function rollPerks() {
-    const bag=PERKS.filter(p=>!p.repeatable&&!hasPerk(p.id));
+    const stage=stageIndex();
+    const bag=PERKS.filter(p=>!p.repeatable&&!hasPerk(p.id)&&(p.tier||0)<=stage);
     const picks=[];
+    // Entering a new planet stage guarantees one of that stage's broken perks in the next offer.
+    while(S.pendingTiers.length&&!picks.length) {
+      const t=S.pendingTiers.shift();
+      const pool=bag.filter(p=>p.tier===t);
+      if(pool.length) {
+        const pk=pool[Math.floor(Math.random()*pool.length)];
+        picks.push(pk);
+        bag.splice(bag.indexOf(pk),1);
+      }
+    }
     while(picks.length<3&&bag.length) {
       const total=bag.reduce((a,p)=>a+CONFIG.perkRarity[p.rarity],0);
       let r=Math.random()*total,idx=0;
@@ -618,6 +714,7 @@
     }
     const reps=PERKS.filter(p=>p.repeatable);
     for(let i=0;picks.length<3;i++)picks.push(reps[i%reps.length]);
+    for(let i=picks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[picks[i],picks[j]]=[picks[j],picks[i]];}
     return picks;
   }
 
@@ -647,6 +744,7 @@
       b.style.setProperty('--tilt',CARD_TILT[i%3]);
       b.style.setProperty('--i',i);
       b.innerHTML=
+        (p.tier?`<div class="p-new">MILESTONE · ${CONFIG.stages[p.tier].name.toUpperCase()}</div>`:'')+
         `<svg class="badge" viewBox="0 0 40 40" aria-hidden="true">${BADGES[PERK_BADGE[p.id]]||''}</svg>`+
         `<div class="p-rar">${RARITY_LABEL[key]}</div>`+
         `<div class="p-art" style="background:url('${ASSET}stages/stage${stageN}/bg_still.png') -430px -350px">${perkArtHtml(p)}</div>`+
@@ -682,46 +780,41 @@
   /* ================= SHOP ================= */
   const duckCost=()=>Math.round(CONFIG.duck.cost*Math.pow(CONFIG.duck.growth,S.ducks));
   const otterCost=()=>Math.round(CONFIG.otter.cost*Math.pow(CONFIG.otter.growth,S.otters));
+  const droneCost=()=>Math.round(6000*Math.pow(1.6,S.drones));
+  const bargeCost=()=>Math.round(12000*Math.pow(1.6,S.barges));
+  const boomCost=()=>Math.round(1200*Math.pow(1.7,S.booms));
+  const depotCost=()=>Math.round(1500*Math.pow(1.8,S.depots));
+  let shopTab='crew';
 
-  function buyDuck() {
-    if(S.ec<duckCost())return;
-    S.ec-=duckCost();
-    S.ducks++;
-    snd('buy');
-    refreshShop();
+  function spend(cost,fn) {
+    if(S.ec<cost){snd('denied');return;}
+    S.ec-=cost;fn();snd('buy');refreshShop();
   }
-
-  function buyOtter() {
-    if(S.ec<otterCost())return;
-    S.ec-=otterCost();
-    S.otters++;
-    snd('buy');
-    refreshShop();
-  }
-
+  function buyDuck(){spend(duckCost(),()=>S.ducks++);}
+  function buyOtter(){spend(otterCost(),()=>S.otters++);}
+  function buyDrone(){spend(droneCost(),()=>S.drones++);}
+  function buyBarge(){spend(bargeCost(),()=>S.barges++);}
+  function buyBoom(){if(S.booms<5)spend(boomCost(),()=>S.booms++);}
+  function buyDepot(){if(S.depots<5)spend(depotCost(),()=>S.depots++);}
   function buyToxic() {
-    if(S.unlocks.toxic||S.ec<CONFIG.toxicDockCost)return;
-    S.ec-=CONFIG.toxicDockCost;
-    S.unlocks.toxic=true;
-    snd('buy');
-    snd('unlock');
-    refreshShop();
+    if(S.unlocks.toxic)return;
+    spend(CONFIG.toxicDockCost,()=>{S.unlocks.toxic=true;snd('unlock');});
   }
-
   function buyHold() {
-    if(S.holdingMax>=CONFIG.holdingMax||S.ec<holdCost())return;
-    S.ec-=holdCost();
-    S.holdingMax++;
-    snd('buy');
-    refreshShop();
+    if(S.holdingMax>=CONFIG.holdingMax)return;
+    spend(holdCost(),()=>S.holdingMax++);
   }
 
-  // Shop icons: duck + toxic reuse existing kit art; otter + tray are new (icons/shop/).
+  // Shop icons: duck + toxic reuse existing kit art; the rest are dedicated icons in icons/shop/.
   const SHOP_ICON = {
     duck:{sheet:'wildlife/duck_swim_sheet.png',fw:56,fh:56},
     otter:{img:'icons/shop/shop_otter.png',s:.8},
     toxic:{img:'icons/icon_toxic.png'},
-    tray:{img:'icons/shop/shop_tray.png',s:.8}
+    tray:{img:'icons/shop/shop_tray.png',s:.8},
+    drone:{img:'icons/shop/shop_drone.png',s:.8},
+    barge:{img:'icons/shop/shop_barge.png',s:.8},
+    boom:{img:'icons/shop/shop_boom.png',s:.8},
+    depot:{img:'icons/shop/shop_depot.png',s:.8}
   };
   function shopIconHtml(k) {
     const a=SHOP_ICON[k];
@@ -730,46 +823,70 @@
     return `<img class="sp" style="--s:${s}" alt="" src="${ASSET}${a.img}">`;
   }
 
+  // Items behind a planet milestone appear locked until that stage is reached.
+  function shopRows() {
+    const st=stageIndex(),stAt=i=>fmt(CONFIG.stages[i].at);
+    if(shopTab==='crew') return [
+      {key:'duck',name:'Duck Patrol',badge:S.ducks?`×${S.ducks}`:'',desc:'Each duck sorts 1 item every 12s, no combo bonus',cost:duckCost(),buy:buyDuck},
+      {key:'otter',name:'Otter Crew',badge:S.otters?`×${S.otters}`:'',desc:'Each otter earns 15 EC per second during shifts',cost:otterCost(),buy:buyOtter},
+      {key:'drone',name:'Eco Drone',badge:S.drones?`×${S.drones}`:'',desc:'Each drone sorts a random item every 9s',cost:droneCost(),buy:buyDrone,stage:1,tag:'MILESTONE'},
+      {key:'barge',name:'Solar Barge',badge:S.barges?`×${S.barges}`:'',desc:'Each barge earns 30 EC per second during shifts',cost:bargeCost(),buy:buyBarge,stage:2,tag:'MILESTONE'}
+    ].map(r=>({...r,lock:r.stage&&st<r.stage?`Reach ${stAt(r.stage)} invested`:null}));
+    const toxicOwned=!!S.unlocks.toxic,trayMax=S.holdingMax>=CONFIG.holdingMax;
+    return [
+      {key:'toxic',name:toxicOwned?'Toxic Dock · built':'Build a Toxic Dock',desc:'Unlocks sort key 6 · Toxic',cost:CONFIG.toxicDockCost,owned:toxicOwned,buy:buyToxic},
+      {key:'tray',name:trayMax?'Holding Tray · max':'Holding Tray',badge:`${S.holdingMax}/${CONFIG.holdingMax}`,desc:'Adds a slot to the top-right holding tray',cost:holdCost(),owned:trayMax,buy:buyHold},
+      {key:'boom',name:'Net Boom',badge:S.booms?`${S.booms}/5`:'',desc:'River flows 4% slower per level',cost:boomCost(),owned:S.booms>=5,buy:buyBoom},
+      {key:'depot',name:'Recycling Depot',badge:S.depots?`${S.depots}/5`:'',desc:'+5% Eco Credits from all sorts per level',cost:depotCost(),owned:S.depots>=5,buy:buyDepot}
+    ];
+  }
+
   function refreshShop() {
     $('shopEc').textContent=fmt(S.ec)+' EC';
+    document.querySelectorAll('#shopTabs .tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===shopTab));
     const list=$('shopList');
     list.innerHTML='';
 
-    const rows=[
-      {key:'duck',name:'Duck Patrol',badge:S.ducks?`×${S.ducks}`:'',desc:'Each duck sorts 1 item every 12s, no combo bonus',cost:duckCost(),owned:false,buy:buyDuck},
-      {key:'otter',name:'Otter Crew',badge:S.otters?`×${S.otters}`:'',desc:'Each otter earns 15 EC per second during shifts',cost:otterCost(),owned:false,buy:buyOtter},
-      {key:'toxic',name:S.unlocks.toxic?'Toxic Dock · built':'Build a Toxic Dock',badge:'',desc:'Unlocks sort key 6 · Toxic',cost:CONFIG.toxicDockCost,owned:!!S.unlocks.toxic,buy:buyToxic},
-      {key:'tray',name:S.holdingMax>=CONFIG.holdingMax?'Holding Tray · max':'Holding Tray',badge:`${S.holdingMax}/${CONFIG.holdingMax}`,desc:'Adds a slot to the top-right holding tray',cost:holdCost(),owned:S.holdingMax>=CONFIG.holdingMax,buy:buyHold}
-    ];
-
-    rows.forEach(r=>{
+    shopRows().forEach(r=>{
       const afford=S.ec>=r.cost;
-      const state=r.owned?'owned':(afford?'avail':'poor');
+      const state=r.lock?'locked':r.owned?'owned':(afford?'avail':'poor');
       const row=document.createElement('div');
       row.className=`shop-row ${state}`;
       row.innerHTML=
         `<div class="s-icon">${shopIconHtml(r.key)}${r.badge?`<span class="s-badge">${r.badge}</span>`:''}</div>`+
-        `<div class="s-text"><div class="s-name">${r.name}</div><div class="s-desc">${r.desc}</div></div>`;
+        `<div class="s-text"><div class="s-name">${r.name}${r.tag&&!r.lock?'<span class="s-new">MILESTONE</span>':''}</div><div class="s-desc">${r.desc}</div></div>`;
       const wrap=document.createElement('div');
       wrap.className='s-buy';
-      const btn=document.createElement('button');
-      btn.className='buy';
-      const need=document.createElement('span');
-      need.className='s-need';
-      if(r.owned) {
-        btn.textContent='OWNED';
-        btn.disabled=true;
+      if(r.lock) {
+        const l=document.createElement('div');
+        l.className='s-lock';l.textContent='LOCKED · '+r.lock;
+        wrap.appendChild(l);
       } else {
-        btn.textContent=fmt(r.cost)+' EC';
-        btn.disabled=!afford;
-        btn.onclick=r.buy;
-        if(!afford)need.textContent=`need ${fmt(Math.ceil(r.cost-S.ec))} more`;
+        const btn=document.createElement('button');
+        btn.className='buy';
+        const need=document.createElement('span');
+        need.className='s-need';
+        if(r.owned) {
+          btn.textContent='OWNED';
+          btn.disabled=true;
+        } else {
+          btn.textContent=fmt(r.cost)+' EC';
+          btn.disabled=!afford;
+          btn.onclick=r.buy;
+          if(!afford)need.textContent=`need ${fmt(Math.ceil(r.cost-S.ec))} more`;
+        }
+        wrap.appendChild(btn);
+        wrap.appendChild(need);
       }
-      wrap.appendChild(btn);
-      wrap.appendChild(need);
       row.appendChild(wrap);
       list.appendChild(row);
     });
+
+    const ready=SKILLS.some(k=>skillState(k)==='avail');
+    const tb=$('btnTree');
+    tb.classList.toggle('ready',ready);
+    const owned=SKILLS.filter(k=>S.skills[k.id]).length;
+    $('treeHint').textContent=`${owned}/${SKILLS.length} learned`;
 
     $('investAvail').textContent=fmt(S.ec)+' EC';
     $('investDone').textContent=fmt(S.invested);
@@ -789,6 +906,84 @@
     $('btnInv50').disabled=!enough;
     $('btnInvAll').disabled=!enough;
   }
+
+  /* ================= SKILL TREE ================= */
+  // state: owned | avail (can buy now) | poor (unlocked, not enough EC) | locked (needs the previous skill or a planet milestone)
+  function skillState(k) {
+    if(S.skills[k.id])return 'owned';
+    if(k.req&&!S.skills[k.req])return 'locked';
+    if(k.stage&&stageIndex()<k.stage)return 'locked';
+    return S.ec>=k.cost?'avail':'poor';
+  }
+  function skillLockText(k) {
+    if(k.req&&!S.skills[k.req])return 'Needs '+SKILLS.find(x=>x.id===k.req).name;
+    return `Reach ${fmt(CONFIG.stages[k.stage].at)} invested`;
+  }
+  function goTree(){renderTree();showOverlay('tree');}
+  function leaveTree(){refreshShop();showOverlay('shop');}
+  function renderTree() {
+    $('treeEc').textContent=fmt(S.ec)+' EC';
+    const box=$('treeBranches');
+    box.innerHTML='';
+    BRANCHES.forEach(br=>{
+      const col=document.createElement('div');
+      col.className='branch '+br.id;
+      col.innerHTML=`<h3>${br.name}</h3>`;
+      SKILLS.filter(k=>k.br===br.id).forEach(k=>{
+        const st=skillState(k);
+        const n=document.createElement('button');
+        n.className='node '+st;
+        const cost=st==='owned'?'LEARNED':st==='locked'?skillLockText(k):fmt(k.cost)+' EC';
+        n.innerHTML=`<div class="n-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${GLYPH[k.g]}</svg></div>`+
+          `<div><div class="n-name">${k.name}</div><div class="n-text">${k.text}</div></div>`+
+          `<div class="n-cost">${cost}</div>`;
+        n.onclick=()=>buySkill(k);
+        n.dataset.nosnd='1';
+        col.appendChild(n);
+      });
+      box.appendChild(col);
+    });
+  }
+  function buySkill(k) {
+    const st=skillState(k);
+    if(st==='owned')return;
+    if(st!=='avail'){snd('denied');return;}
+    S.ec-=k.cost;
+    S.skills[k.id]=1;
+    snd('buy');snd('milestone');
+    renderTree();
+  }
+
+  /* ================= SETTINGS ================= */
+  let settingsReturn='menu';
+  function openSettings(from){
+    settingsReturn=from;
+    const v=window.ECOSND?ECOSND.getVolumes():{music:.8,sfx:.8,amb:.8};
+    [['volMusic','music'],['volSfx','sfx'],['volAmb','amb']].forEach(([id,k])=>paintSlider($(id),Math.round(v[k]*100)));
+    showOverlay('settings');
+  }
+  function paintSlider(el,val){
+    el.value=val;el.style.setProperty('--p',val+'%');
+    $(el.id+'V').textContent=val+'%';
+  }
+  [['volMusic','music'],['volSfx','sfx'],['volAmb','amb']].forEach(([id,k])=>{
+    $(id).addEventListener('input',e=>{
+      paintSlider(e.target,+e.target.value);
+      if(window.ECOSND)ECOSND.setVolume(k,e.target.value/100);
+    });
+    // let the player hear the level they just set
+    $(id).addEventListener('change',()=>snd(k==='music'?'milestone':k==='sfx'?'sort':'bird',{combo:3}));
+  });
+
+  /* ================= TRANSITIONS / BUTTONS (extra) ================= */
+  function addDots(el) {
+    if(el.querySelector(':scope > .dots'))return;
+    const d=document.createElement('div');
+    d.className='dots';
+    d.innerHTML='<i></i>';
+    el.prepend(d);
+  }
+  document.querySelectorAll('.overlay, .hp.pnl:not(button), .col.invest').forEach(addDots);
 
   function invest(pct) {
     let amt=Math.floor(S.ec*pct/10)*10;
@@ -817,8 +1012,11 @@
     S.birdTimer=0;
 
     snd('shiftStart');
+    S.keeperUsed=false;S.shiftSorts=0;
     if(S.shift>=2)rollWeather();
     if(pc('tidy'))S.overflow=Math.max(0,S.overflow-4*pc('tidy'));
+    if(sk('e_pocket')){S.ec+=50;S.totalEarned+=50;}
+    if(sk('e_compound')){const g=Math.round(S.invested*0.01);S.ec+=g;S.totalEarned+=g;}
     if(pc('fund')) {
       const f=60*pc('fund');
       S.ec+=f;
@@ -995,19 +1193,31 @@
     if(S.pulseTimer>0&&S.pulseTimer-dt<=0)snd('slowmoEnd');
     S.pulseTimer=Math.max(0,S.pulseTimer-dt);
 
-    if(S.otters>0) {
-      const gain=S.otters*CONFIG.otter.eps*m.otter*m.reward*dt;
+    const crewSpeed=sk('e_patron')?2:1;
+    S.overflow=Math.max(0,S.overflow-(sk('r_drain')?0.1:0)*dt-(hasPerk('zen')?0.2:0)*dt);
+    if(S.otters>0||S.barges>0) {
+      const gain=(S.otters*CONFIG.otter.eps+S.barges*30)*m.otter*m.reward*dt;
       S.ec+=gain;
       S.totalEarned+=gain;
     }
 
     if(S.ducks>0) {
-      S.duckAcc+=dt*S.ducks/CONFIG.duck.interval;
+      S.duckAcc+=dt*S.ducks*crewSpeed/CONFIG.duck.interval;
       while(S.duckAcc>=1) {
         const it=closestToEscape();
         if(!it){S.duckAcc=1;break;}
         autoSort(it,'DUCK');
         S.duckAcc-=1;
+      }
+    }
+
+    if(S.drones>0) {
+      S.droneAcc+=dt*S.drones/9;
+      while(S.droneAcc>=1) {
+        const pool=S.items.filter(i=>!i.dragging);
+        if(!pool.length){S.droneAcc=1;break;}
+        autoSort(pool[Math.floor(Math.random()*pool.length)],'DRONE');
+        S.droneAcc-=1;
       }
     }
 
@@ -1057,7 +1267,13 @@
     }
 
     checkWorld();
-    if(S.overflow>=CONFIG.overflow.max)gameOver();
+    if(S.overflow>=CONFIG.overflow.max) {
+      if(sk('r_guardian')&&!S.guardianUsed) {
+        S.guardianUsed=true;S.overflow=50;
+        popup(W/2,330,'RIVER GUARDIAN: overflow reset to 50%','#6fe0d0',2.6,true);
+        snd('stageUp');
+      } else gameOver();
+    }
   }
 
   /* ================= INPUT ================= */
@@ -1813,9 +2029,10 @@
     return WX.tex;
   }
   // one wrapping cloud layer; dir -1 = drifts left
-  function cloudLayer(tex,speed,alpha,scale,y,dir) {
+  function cloudLayer(tex,speed,alpha,scale,y,dir,sway=0,swaySpd=0.2) {
     const tw=tex.width*scale,th=tex.height*scale;
     const off=(((envTime()*speed*dir)%tw)+tw)%tw;
+    y+=Math.sin(envTime()*swaySpd+scale)*sway;
     ctx.save();ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
     for(let x=-off;x<W;x+=tw)ctx.drawImage(tex,x,y,tw,th);
     ctx.restore();
@@ -1881,10 +2098,7 @@
       ctx.fillStyle=`rgba(8,22,40,${(t==='storm'?0.36:0.2)*k})`;ctx.fillRect(0,0,W,H);
     }
     if(t==='fog') {
-      const tx=wxTex().fog;
-      ctx.fillStyle=`rgba(205,216,222,${0.3*k})`;ctx.fillRect(0,0,W,H);
-      cloudLayer(tx,9,0.68*k,5,-120,-1);
-      cloudLayer(tx,18,0.55*k,4.2,40,-1);
+      ctx.fillStyle=`rgba(205,216,222,${0.16*k})`;ctx.fillRect(0,0,W,H);
     }
     if(t==='haze') {
       const tx=wxTex().haze;
@@ -1893,13 +2107,20 @@
     }
   }
 
+  // Fog is the top-most world layer (just behind the DOM HUD), so it covers trash, docks and wildlife.
+  // Three banks drift at different speeds / directions and sway slowly up and down.
+  function drawFog() {
+    if(WX.type!=='fog'||WX.k<=0.01)return;
+    const k=WX.k,tx=wxTex().fog;
+    cloudLayer(tx,22,0.62*k,5,-130,-1,40,0.16);
+    cloudLayer(tx,36,0.5*k,4.2,60,-1,34,0.23);
+    cloudLayer(tx,15,0.42*k,6,190,1,46,0.12);
+  }
+
   // above everything in the world: rain, ripples, mist, lightning
   function drawWeatherFront() {
     const k=WX.k;if(k<=0.01)return;
     const t=WX.type;
-    if(t==='fog') {
-      cloudLayer(wxTex().fog,28,0.3*k,3.4,200,-1);
-    }
     if(t==='haze') {
       ctx.fillStyle=`rgba(255,230,150,${0.05*k})`;ctx.fillRect(0,0,W,H);
     }
@@ -2023,8 +2244,9 @@
       hudEl('hudOv').className='hp pnl '+(oc==='ok'?'green':oc==='warn'?'gold':'red')+' '+oc;
     }
 
-    const curMin=CONFIG.combo.filter(([m])=>m<=S.combo).pop()?.[0]??0;
-    const next=CONFIG.combo.find(([m])=>m>S.combo);
+    const ct=comboTable();
+    const curMin=ct.filter(([m])=>m<=S.combo).pop()?.[0]??0;
+    const next=ct.find(([m])=>m>S.combo);
     setNum('hMult','x'+multFor(S.combo),'white',30);
     setText('hStreak',String(S.combo));
     setBar('hComboBar',next?(S.combo-curMin)/(next[0]-curMin):1);
@@ -2086,6 +2308,8 @@
 
     if(mode==='playing'||mode==='paused')drawHoldingTray();
 
+    drawFog();
+
     if(mode!=='menu')drawVignette();
 
     if(transitionT>0) {
@@ -2122,6 +2346,12 @@
     $('creditsPanel').classList.toggle('hidden');
   };
 
+  $('btnSettings').onclick=()=>openSettings('menu');
+  $('btnSettingsPause').onclick=()=>openSettings('pause');
+  $('btnSettingsBack').onclick=()=>showOverlay(settingsReturn);
+  $('btnTree').onclick=goTree;
+  $('btnTreeBack').onclick=leaveTree;
+  document.querySelectorAll('#shopTabs .tab').forEach(t=>{t.onclick=()=>{shopTab=t.dataset.tab;refreshShop();};});
   $('btnResume').onclick=resume;
   $('btnRestart').onclick=startRun;
   $('btnMenuPause').onclick=toMenu;
