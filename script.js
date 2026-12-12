@@ -47,6 +47,13 @@
       {at:500000,name:'Clear Current',text:'River flows 10% slower'},
       {at:750000,name:'Wetlands',text:'Trash spawns 15% less often'}
     ],
+    // chance per shift (shift 2 onward). Exclusive: at most one weather per shift.
+    weather:{
+      rain:{chance:0.15,name:'Rain',color:'#9ccbff'},
+      haze:{chance:0.12,name:'Hazy Morning',color:'#e8d98a'},
+      fog:{chance:0.08,name:'Thick Fog',color:'#dfe9ef'},
+      storm:{chance:0.05,name:'Thunderstorm',color:'#c9b8ff'}
+    },
     stages:[
       {at:0,name:'Polluted'},
       {at:250000,name:'Recovering'},
@@ -91,7 +98,7 @@
     plastic:['bottle','bag','cup'],
     paper:['news','sheet','box'],
     metal:['can','tin','gear'],
-    glass:['glass'],
+    glass:['glass','gwine','gjar','gshard'],
     ewaste:['phone','battery'],
     toxic:['toxic']
   };
@@ -186,7 +193,7 @@
       IMG.icons[id]=await loadImg(`icons/icon_${id}.png`);
     }
 
-    for (const n of ['bottle','glass','cup','bag','news','sheet','box','can','tin','gear','phone','battery','toxic']) {
+    for (const n of ['bottle','glass','gwine','gjar','gshard','cup','bag','news','sheet','box','can','tin','gear','phone','battery','toxic']) {
       IMG.trash[n]=await loadImg(`trash/${n}.png`);
       IMG.trashSel[n]=await loadImg(`trash/${n}_sel.png`);
       IMG.trashDim[n]=await loadImg(`trash/${n}_dim.png`);
@@ -302,6 +309,12 @@
     };
   }
 
+  /* ================= AUDIO SHIM ================= */
+  // audio.js is optional: if it fails to load the game still runs silently.
+  const snd=(n,a)=>{ try{ if(window.ECOSND)window.ECOSND.play(n,a); }catch(e){} };
+
+  const WX={type:'clear',target:0,k:0,drops:[],rings:[],flash:0,bolt:null,nextBolt:3,tex:null};
+
   /* ================= STATE ================= */
   let S=null;
   let mode='menu';
@@ -332,6 +345,7 @@
       ducks:0,duckAcc:0,otters:0
     };
     wildlife=[];fishFx=[];fishTimer=0;stageFade=null;
+    WX.type='clear';WX.target=0;WX.k=0;WX.drops.length=0;WX.rings.length=0;WX.flash=0;WX.bolt=null;
     const pl=document.getElementById('hudPopups'); if(pl)pl.innerHTML='';
   }
   newRun();
@@ -441,12 +455,14 @@
       if(hasPerk('golden')&&S.plasticSorts%CONFIG.goldenRecycleEvery===0) {
         base*=5;
         popup(it.x,it.y-60,'GOLDEN RECYCLING 5x!','#ffd23f',1.6,true);
+        snd('goldenRecycle');
       }
     }
 
     const modFactor=rewardMod(type);
     const reward=Math.round(base*mult*modFactor);
     removeItem(it);
+    snd('sort',{combo:S.combo,type});
     S.sorted++;S.correctTotal++;
     S.bestCombo=Math.max(S.bestCombo,S.combo);
     S.bestMult=Math.max(S.bestMult,mult);
@@ -464,14 +480,17 @@
     if(hasPerk('circular')&&S.combo%CONFIG.circularEvery===0) {
       const bonus=Math.round(valueOf(type)*0.5*modFactor);
       addEc(bonus,it.x,it.y+20,`CIRCULAR +${bonus} EC`,'#6fd6b0');
+      snd('bonus');
     }
     if(hasPerk('pulse')&&S.correctTotal%CONFIG.pulseEvery===0) {
       S.pulseTimer=CONFIG.pulseTime;
       popup(W/2,300,'ECO PULSE: river slowed','#8fd3a0',2,true);
+      snd('slowmo');
     }
     if(mult>prevMult) {
       S.overflow=Math.max(0,S.overflow+CONFIG.overflow.milestone);
       popup(W/2,390,`COMBO x${mult}!`,'#b8f04a',1.6,true);
+      snd('comboUp',mult);
     }
   }
 
@@ -479,12 +498,15 @@
     const reward=Math.round(valueOf(it.type)*rewardMod(it.type));
     removeItem(it);
     S.sorted++;S.bestMult=Math.max(S.bestMult,1);
+    snd(label==='DUCK'?'quack':label==='MAGNET'?'magnet':'sortAuto');
     addEc(reward,it.x,it.y-30,`${label} +${reward} EC`,'#9ee06a');
     burst(it.x,it.y,'#9ee06a');
     fxAt('burstGreen',it.x,it.y);
   }
 
   function wrongSort(it,p) {
+    snd('wrong');
+    if(S.combo>=3)snd('comboBreak');
     S.combo=0;S.wrong++;
     S.overflow=Math.min(CONFIG.overflow.max,S.overflow+CONFIG.overflow.wrong*mods().penalty);
     it.flash=0.6;
@@ -498,6 +520,8 @@
     const base=it.type==='golden'?CONFIG.overflow.golden:CONFIG.overflow.escape;
     const amount=Math.round(base*mods().penalty);
     S.overflow=Math.min(CONFIG.overflow.max,S.overflow+amount);
+    snd('escape');
+    if(S.combo>=3)snd('comboBreak');
     S.combo=0;
     popup(60,it.y,`ESCAPED +${amount}%`,'#ff7a5a',1.4);
   }
@@ -510,12 +534,14 @@
       S.lastStage=si;
       transitionT=0.9;
       stageFade={from:prevStageIdx,t:0};
+      snd('stageUp');
       popup(W/2,330,`GREEN PLANET · Stage ${si+1}: ${CONFIG.stages[si].name}`,'#b8f04a',3,true);
       refreshWildlife();
     }
     CONFIG.milestones.forEach((m,i)=>{
       if(S.invested>=m.at&&!S.milestonesDone[i]) {
         S.milestonesDone[i]=true;
+        snd('milestone');
         popup(W/2,370,`MILESTONE: ${m.name} · ${m.text}`,'#b8f04a',3,true);
       }
     });
@@ -531,6 +557,7 @@
   }
 
   function startRun() {
+    snd('start');
     newRun();
     mode='playing';
     hideOverlays();
@@ -548,6 +575,7 @@
   function pause() {
     if(mode!=='playing')return;
     mode='paused';
+    snd('pause');
     if(S.drag){S.drag.item.dragging=false;S.drag=null;}
     showOverlay('pause');
   }
@@ -555,11 +583,14 @@
   function resume() {
     if(mode!=='paused')return;
     mode='playing';
+    snd('resume');
     hideOverlays();
   }
 
   function endShift() {
     mode='perk';
+    snd('shiftEnd');
+    WX.target=0;
     S.items=[];
     S.holding=Array(CONFIG.holdingMaxCapacity).fill(null);
     S.drag=null;
@@ -568,6 +599,7 @@
     S.perkOffers=rollPerks();
     $('perkTitle').textContent=`SHIFT ${S.shift} COMPLETE`;
     renderPerks();
+    snd('cardsIn');
     showOverlay('perk');
   }
 
@@ -628,6 +660,7 @@
         perkPicking=true;
         box.classList.add('chosen');
         b.classList.add('picked');
+        snd('perkPick',key);
         setTimeout(()=>{perkPicking=false;pickPerk(p);},520);
       };
       box.appendChild(b);
@@ -654,6 +687,7 @@
     if(S.ec<duckCost())return;
     S.ec-=duckCost();
     S.ducks++;
+    snd('buy');
     refreshShop();
   }
 
@@ -661,6 +695,7 @@
     if(S.ec<otterCost())return;
     S.ec-=otterCost();
     S.otters++;
+    snd('buy');
     refreshShop();
   }
 
@@ -668,6 +703,8 @@
     if(S.unlocks.toxic||S.ec<CONFIG.toxicDockCost)return;
     S.ec-=CONFIG.toxicDockCost;
     S.unlocks.toxic=true;
+    snd('buy');
+    snd('unlock');
     refreshShop();
   }
 
@@ -675,6 +712,7 @@
     if(S.holdingMax>=CONFIG.holdingMax||S.ec<holdCost())return;
     S.ec-=holdCost();
     S.holdingMax++;
+    snd('buy');
     refreshShop();
   }
 
@@ -759,6 +797,7 @@
 
     S.ec-=amt;
     S.invested+=amt;
+    snd('invest',pct);
     checkWorld();
     refreshWildlife();
 
@@ -777,6 +816,8 @@
     S.magnetTimer=0;
     S.birdTimer=0;
 
+    snd('shiftStart');
+    if(S.shift>=2)rollWeather();
     if(pc('tidy'))S.overflow=Math.max(0,S.overflow-4*pc('tidy'));
     if(pc('fund')) {
       const f=60*pc('fund');
@@ -787,6 +828,7 @@
     CATS.forEach(c=>{
       if(c.unlockShift!==null&&c.unlockShift===S.shift) {
         popup(W/2,300,`${c.name} dock unlocked! Press ${c.key}`,'#ffd23f',2.5,true);
+        snd('unlock');
       }
     });
 
@@ -830,6 +872,8 @@
     S.items=[];
     S.holding=Array(CONFIG.holdingMaxCapacity).fill(null);
     S.drag=null;
+    WX.target=0;
+    snd('gameover');
 
     renderStats($('overStats'),[
       ['Eco Credits earned',fmt(S.totalEarned)],
@@ -851,6 +895,8 @@
     S.items=[];
     S.holding=Array(CONFIG.holdingMaxCapacity).fill(null);
     S.drag=null;
+    WX.target=0;
+    snd('victory');
 
     renderStats($('victoryStats'),[
       ['Total invested',fmt(S.invested)],
@@ -906,6 +952,8 @@
     if(transitionT>0)transitionT=Math.max(0,transitionT-dt);
     if(stageFade){stageFade.t+=dt;if(stageFade.t>=STAGE_FADE)stageFade=null;}
     envCur+=(stageIndex()-envCur)*(1-Math.exp(-dt/2.2));
+    updateWeather(dt);
+    if(window.ECOSND&&S)ECOSND.setScene({mode,stage:stageIndex(),overflow:S.overflow,slowed:S.pulseTimer>0,paused:mode==='paused'});
 
     for(const w of wildlife) {
       w.phase+=dt;
@@ -929,6 +977,7 @@
       if(fishTimer<=0) {
         fishTimer=rand(4,7);
         fishFx.push({x:rand(200,900),y:rand(300,450),t:0});
+        if(mode==='playing')snd('fish');
       }
     }
     for(const f of fishFx)f.t+=dt;
@@ -936,10 +985,14 @@
 
     if(mode!=='playing')return;
 
+    const before=Math.ceil(S.shiftTime);
     S.shiftTime-=dt;
     if(S.shiftTime<=0){endShift();return;}
+    const after=Math.ceil(S.shiftTime);
+    if(after<before&&after<=5)snd('tick',after===1?1:0);
 
     const m=mods();
+    if(S.pulseTimer>0&&S.pulseTimer-dt<=0)snd('slowmoEnd');
     S.pulseTimer=Math.max(0,S.pulseTimer-dt);
 
     if(S.otters>0) {
@@ -975,6 +1028,7 @@
         if(it) {
           removeItem(it);
           popup(it.x,it.y-30,'BIRD CLEARED','#9ee06a',1.4);
+          snd('bird');
           burst(it.x,it.y,'#9ee06a');
         }
       }
@@ -1042,6 +1096,7 @@
           hovered.x=CONFIG.holding.x+empty*(CONFIG.holding.slotW+CONFIG.holding.gap)+CONFIG.holding.slotW/2;
           hovered.y=CONFIG.holding.y+CONFIG.holding.h/2;
           S.holding[empty]=hovered;
+          snd('trayIn');
         }
       }
       e.preventDefault();
@@ -1060,6 +1115,7 @@
         S.drag={item:it,dx:it.x-p.x,dy:it.y-p.y};
         S.dragPos=p;
         fxAt('clickRing',p.x,p.y);
+        snd('trayOut');
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -1074,6 +1130,7 @@
     S.drag={item:it,dx:it.x-p.x,dy:it.y-p.y};
     S.dragPos=p;
     fxAt('clickRing',p.x,p.y);
+    snd('pickup');
     canvas.setPointerCapture(e.pointerId);
   });
 
@@ -1112,6 +1169,7 @@
         item.x=CONFIG.holding.x+empty*(CONFIG.holding.slotW+CONFIG.holding.gap)+CONFIG.holding.slotW/2;
         item.y=CONFIG.holding.y+CONFIG.holding.h/2;
         S.holding[empty]=item;
+        snd('trayIn');
         return;
       }
     }
@@ -1120,11 +1178,12 @@
 
     if(dock) {
       const c=CATS[dock.i];
-      if(!unlocked(c))dropInRiver(item,p);
+      if(!unlocked(c)){dropInRiver(item,p);snd('denied');}
       else if(item.type==='golden'||c.id===item.type)correctSort(item,dock.i);
       else wrongSort(item,p);
     } else {
       dropInRiver(item,p);
+      snd('plop');
     }
   }
 
@@ -1689,8 +1748,9 @@
   const envTime=()=>REDUCED_MOTION?0:time;
 
   // Large soft circles, slowly drifting and fading. Sit above the scenery, below every gameplay object.
-  function drawAmbient() {
-    const b=envBuffer(),amp=envNum(ENV.circAlpha),t=envTime();
+  function drawAmbient(amt) {
+    if(amt<=0.01)return;
+    const b=envBuffer(),amp=envNum(ENV.circAlpha)*amt,t=envTime();
     CIRCLES.forEach((c,i)=>{
       const x=c.bx+Math.sin(t*c.sx+c.ph)*c.ax,y=c.by+Math.cos(t*c.sy+c.ph*1.7)*c.ay;
       const fade=0.5+0.5*Math.sin(t*6.2832/c.per+c.ph);
@@ -1704,8 +1764,9 @@
   }
 
   // Full-screen colour wash whose hue slowly breathes between two stage colours.
-  function drawGlow() {
-    const b=envBuffer(),amp=envNum(ENV.glowAlpha),t=envTime();
+  function drawGlow(amt) {
+    if(amt<=0.01)return;
+    const b=envBuffer(),amp=envNum(ENV.glowAlpha)*amt,t=envTime();
     const k=0.5+0.5*Math.sin(t*0.09);
     const A=envMix(ENV.glow,0),B=envMix(ENV.glow,1);
     const mix=[A[0]+(B[0]-A[0])*k,A[1]+(B[1]-A[1])*k,A[2]+(B[2]-A[2])*k];
@@ -1718,6 +1779,162 @@
     });
     ctx.save();ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation='screen';
     ctx.drawImage(envBuf,0,0,W,H);ctx.restore();
+  }
+
+
+  /* ================= WEATHER =================
+     Rolled once per shift (from shift 2). Fades in/out smoothly and never changes gameplay numbers.
+     haze  : the old drifting colour glow, now an occasional event, plus slow moving haze bands
+     rain  : slanted rain, river ripples, a little darkening, rain on the soundtrack
+     fog   : thick, slowly drifting fog banks in two parallax layers
+     storm : heavy rain, strong wind, lightning flashes and delayed thunder                         */
+
+  function cloudTexture(rgb,seed) {
+    const w=256,h=128,c=document.createElement('canvas');c.width=w;c.height=h;
+    const g=c.getContext('2d'),img=g.createImageData(w,h);
+    let sd=seed;const rnd=()=>{sd=(sd*1664525+1013904223)>>>0;return sd/4294967296;};
+    const oct=[[8,4,.5],[16,8,.3],[32,16,.14],[64,32,.06]];
+    const lat=oct.map(([gx,gy])=>Array.from({length:gx*gy},rnd));
+    const sm=t=>t*t*(3-2*t);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      let v=0;
+      oct.forEach(([gx,gy,amp],o)=>{
+        const fx=x/w*gx,fy=y/h*gy,x0=Math.floor(fx),y0=Math.floor(fy),tx=sm(fx-x0),ty=sm(fy-y0);
+        const L=lat[o],a=L[(y0%gy)*gx+(x0%gx)],b=L[(y0%gy)*gx+((x0+1)%gx)],c2=L[((y0+1)%gy)*gx+(x0%gx)],d=L[((y0+1)%gy)*gx+((x0+1)%gx)];
+        v+=amp*((a+(b-a)*tx)+((c2+(d-c2)*tx)-(a+(b-a)*tx))*ty);
+      });
+      const a=Math.max(0,Math.min(1,(v-0.34)*2.6));
+      const i=(y*w+x)*4;img.data[i]=rgb[0];img.data[i+1]=rgb[1];img.data[i+2]=rgb[2];img.data[i+3]=a*255;
+    }
+    g.putImageData(img,0,0);return c;
+  }
+  function wxTex(){
+    if(!WX.tex)WX.tex={fog:cloudTexture([226,234,238],7),haze:cloudTexture([236,214,140],21)};
+    return WX.tex;
+  }
+  // one wrapping cloud layer; dir -1 = drifts left
+  function cloudLayer(tex,speed,alpha,scale,y,dir) {
+    const tw=tex.width*scale,th=tex.height*scale;
+    const off=(((envTime()*speed*dir)%tw)+tw)%tw;
+    ctx.save();ctx.globalAlpha=alpha;ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+    for(let x=-off;x<W;x+=tw)ctx.drawImage(tex,x,y,tw,th);
+    ctx.restore();
+  }
+
+  function rollWeather() {
+    let r=Math.random(),pick='clear';
+    for(const k of ['storm','fog','haze','rain']) {   // rarest first so the cumulative bands stay stable
+      const c=CONFIG.weather[k].chance;
+      if(r<c){pick=k;break;}
+      r-=c;
+    }
+    setWeather(pick);
+  }
+  function setWeather(type) {
+    WX.type=type==='clear'?WX.type:type;
+    WX.target=type==='clear'?0:1;
+    WX.nextBolt=rand(2.5,6);
+    if(type!=='clear') {
+      const d=CONFIG.weather[type];
+      popup(W/2,262,`WEATHER: ${d.name}`,d.color,2.8,true);
+    }
+  }
+
+  function updateWeather(dt) {
+    WX.k+=(WX.target-WX.k)*(1-Math.exp(-dt/1.6));
+    if(WX.target===0&&WX.k<0.01){WX.k=0;WX.type='clear';WX.drops.length=0;WX.rings.length=0;}
+    if(WX.flash>0)WX.flash=Math.max(0,WX.flash-dt*2.2);
+    if(WX.bolt){WX.bolt.t-=dt;if(WX.bolt.t<=0)WX.bolt=null;}
+    const wet=WX.type==='rain'||WX.type==='storm';
+    if(wet&&WX.k>0.02) {
+      const storm=WX.type==='storm',want=Math.round((storm?420:230)*WX.k);
+      while(WX.drops.length<want)WX.drops.push({x:rand(-100,W+100),y:rand(-40,H),l:rand(10,22),v:rand(.85,1.15)});
+      const vy=(storm?1250:900),vx=storm?-420:-170;
+      for(const d of WX.drops){
+        d.x+=vx*d.v*dt;d.y+=vy*d.v*dt;
+        if(d.y>H){d.y=rand(-60,-5);d.x=rand(-100,W+200);}
+      }
+      if(WX.drops.length>want)WX.drops.length=want;
+      // ripples on the river
+      if(Math.random()<(storm?38:22)*WX.k*dt*3)WX.rings.push({x:rand(40,W-40),y:rand(CONFIG.river.top+10,CONFIG.river.bottom-8),t:0});
+    }
+    for(const r of WX.rings)r.t+=dt;
+    WX.rings=WX.rings.filter(r=>r.t<0.7);
+    // lightning
+    if(WX.type==='storm'&&WX.k>0.6&&mode==='playing'&&!REDUCED_MOTION) {
+      WX.nextBolt-=dt;
+      if(WX.nextBolt<=0) {
+        WX.nextBolt=rand(5,12);
+        WX.flash=1;WX.bolt={x:rand(200,W-200),t:0.14,seed:Math.random()*1000};
+        snd('crack');
+        snd('thunder',{delay:rand(.25,1.6)});
+      }
+    }
+    if(window.ECOSND)ECOSND.setScene({wx:WX.type,wxk:WX.k});
+  }
+
+  // behind docks and items: darkening + fog banks
+  function drawWeatherBack() {
+    const k=WX.k;if(k<=0.01)return;
+    const t=WX.type;
+    if(t==='rain'||t==='storm') {
+      ctx.fillStyle=`rgba(8,22,40,${(t==='storm'?0.36:0.2)*k})`;ctx.fillRect(0,0,W,H);
+    }
+    if(t==='fog') {
+      const tx=wxTex().fog;
+      ctx.fillStyle=`rgba(205,216,222,${0.3*k})`;ctx.fillRect(0,0,W,H);
+      cloudLayer(tx,9,0.68*k,5,-120,-1);
+      cloudLayer(tx,18,0.55*k,4.2,40,-1);
+    }
+    if(t==='haze') {
+      const tx=wxTex().haze;
+      cloudLayer(tx,11,0.5*k,5,-100,-1);
+      cloudLayer(tx,24,0.38*k,4,60,1);
+    }
+  }
+
+  // above everything in the world: rain, ripples, mist, lightning
+  function drawWeatherFront() {
+    const k=WX.k;if(k<=0.01)return;
+    const t=WX.type;
+    if(t==='fog') {
+      cloudLayer(wxTex().fog,28,0.3*k,3.4,200,-1);
+    }
+    if(t==='haze') {
+      ctx.fillStyle=`rgba(255,230,150,${0.05*k})`;ctx.fillRect(0,0,W,H);
+    }
+    if(t==='rain'||t==='storm') {
+      ctx.save();
+      ctx.strokeStyle='rgba(182,214,255,0.28)';ctx.lineWidth=1.5;
+      ctx.beginPath();
+      const slant=t==='storm'?-0.34:-0.19;
+      for(const d of WX.drops){
+        const x=Math.round(d.x),y=Math.round(d.y);
+        ctx.moveTo(x,y);ctx.lineTo(x+slant*d.l,y-d.l);
+      }
+      ctx.stroke();
+      ctx.strokeStyle='rgba(220,240,255,0.5)';ctx.lineWidth=1.5;
+      for(const r of WX.rings){
+        const p=r.t/0.7;
+        ctx.globalAlpha=(1-p)*0.6*k;
+        ctx.beginPath();ctx.ellipse(Math.round(r.x),Math.round(r.y),3+p*14,1.5+p*5,0,0,Math.PI*2);ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if(t==='storm') {
+      if(WX.bolt) {
+        const b=WX.bolt;let x=b.x,y=0,sd=b.seed;
+        const rr=()=>{sd=(sd*9301+49297)%233280;return sd/233280;};
+        ctx.save();ctx.lineJoin='round';
+        ctx.strokeStyle='rgba(235,240,255,0.95)';ctx.lineWidth=3;ctx.shadowColor='#bcd0ff';ctx.shadowBlur=18;
+        ctx.beginPath();ctx.moveTo(x,y);
+        while(y<CONFIG.river.top-10){x+=(rr()-0.5)*60;y+=rand(22,40);ctx.lineTo(x,y);}
+        ctx.stroke();ctx.restore();
+      }
+      if(WX.flash>0) {
+        ctx.fillStyle=`rgba(225,235,255,${WX.flash*0.5*(0.6+0.4*Math.sin(WX.flash*30))})`;ctx.fillRect(0,0,W,H);
+      }
+    }
   }
 
   /* ================= HUD (DOM) ================= */
@@ -1853,13 +2070,16 @@
     } else {
       drawStageBackground(worldStage);
     }
-    drawAmbient();
+    const hz=WX.type==='haze'?WX.k:0;
+    drawAmbient(hz);
     drawRecoveryDetails(worldStage);
+    drawWeatherBack();
     drawEscapePulse();
     drawDocks();
     drawItems();
     drawWildlife();
-    drawGlow();
+    drawGlow(hz);
+    drawWeatherFront();
     drawMurk();
     drawFxQueue();
     drawParticles();
@@ -1873,6 +2093,21 @@
       ctx.fillRect(0,0,W,H);
     }
   }
+
+  /* ================= UI SOUNDS ================= */
+  let lastHover=0;
+  document.addEventListener('mouseover',e=>{
+    const b=e.target.closest&&e.target.closest('button');
+    if(!b||b.disabled||b.dataset.nosnd)return;
+    const now=performance.now();if(now-lastHover<60)return;lastHover=now;
+    snd(b.classList.contains('perk-card')?'cardHover':'hover');
+  });
+  document.addEventListener('click',e=>{
+    const b=e.target.closest&&e.target.closest('button');
+    if(!b||b.dataset.nosnd||b.classList.contains('perk-card'))return;
+    if(b.disabled){snd('denied');return;}
+    snd('click');
+  });
 
   /* ================= BUTTONS ================= */
   $('btnPlay').onclick=startRun;
