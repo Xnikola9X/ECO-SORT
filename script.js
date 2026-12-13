@@ -407,6 +407,7 @@
       plasticSorts:0,correctTotal:0,
       pulseTimer:0,magnetTimer:0,birdTimer:0,
       ducks:0,duckAcc:0,otters:0,
+      slots:{spins:0,net:0,best:0,lossStreak:0,bet:250},
       skills:{},drones:0,droneAcc:0,barges:0,booms:0,depots:0,
       keeperUsed:false,shiftSorts:0,guardianUsed:false,pendingTiers:[]
     };
@@ -633,7 +634,7 @@
   }
 
   /* ================= FLOW ================= */
-  const OVERLAYS=['menu','pause','perk','shop','tree','settings','over','victory'];
+  const OVERLAYS=['menu','pause','perk','shop','tree','slots','settings','over','victory'];
   function showOverlay(id) {
     OVERLAYS.forEach(o=>$(o).classList.toggle('hidden',o!==id));
   }
@@ -906,6 +907,340 @@
     $('btnInv50').disabled=!enough;
     $('btnInvAll').disabled=!enough;
   }
+
+  /* ================= LUCKY LAGOON (slot machine) =================
+     The result is rolled first (so the odds are exact), then the reels are animated to land on it.
+     RTP is about 95%: you usually lose a little, sometimes win a lot.                                */
+  const SL={
+    cell:104,
+    syms:[
+      {id:'bottle',img:'icons/perk/perk_glass.png',name:'Bottle',x:2},
+      {id:'can',img:'icons/perk/perk_scrap.png',name:'Can',x:3},
+      {id:'paper',img:'icons/perk/perk_paper.png',name:'Paper',x:5},
+      {id:'clover',img:'icons/perk/perk_lucky.png',name:'Clover',x:10},
+      {id:'otter',img:'icons/perk/perk_wildlife.png',name:'Wildlife',x:25},
+      {id:'coin',img:'icons/perk/perk_midas.png',name:'Golden Coin',x:100}
+    ],
+    // the visible cycle of each reel: rare symbols appear less often while spinning
+    strip:['bottle','can','paper','clover','can','bottle','otter','paper','bottle','clover','can','coin'],
+    // outcome table: [weight, kind, symbol]
+    table:[[.644,'lose'],[.15,'pair'],[.12,'tri','bottle'],[.03,'tri','can'],[.035,'tri','paper'],[.015,'tri','clover'],[.005,'tri','otter'],[.001,'tri','coin']],
+    bets:[{l:'50',v:50},{l:'250',v:250},{l:'1K',v:1000},{l:'5K',v:5000},{l:'25K',v:25000},{l:'ALL IN',v:'all'}],
+    minBet:50,
+    reels:[],state:'idle',fx:[],fxOn:false,fxLast:0,countAnim:false
+  };
+  const slSym=id=>SL.syms.find(x=>x.id===id);
+  const slMod=(i,n)=>((i%n)+n)%n;
+
+  function slotRoll() {
+    let table=SL.table;
+    if(S.slots.lossStreak>=4)table=table.filter(r=>r[1]!=='lose');   // pity: the 5th spin always pays something
+    const total=table.reduce((a,r)=>a+r[0],0);
+    let r=Math.random()*total,row=table[0];
+    for(const t of table){r-=t[0];if(r<=0){row=t;break;}}
+    const ids=SL.syms.map(x=>x.id);
+    const pick=()=>ids[Math.floor(Math.random()*ids.length)];
+    if(row[1]==='tri')return {kind:'tri',sym:row[2],mult:slSym(row[2]).x,res:[row[2],row[2],row[2]]};
+    if(row[1]==='pair') {
+      const a=pick();let b=pick();while(b===a)b=pick();
+      const res=[a,a,a],odd=Math.floor(Math.random()*3);res[odd]=b;
+      return {kind:'pair',sym:a,mult:0.5,res,odd};
+    }
+    const bag=ids.slice().sort(()=>Math.random()-.5).slice(0,3);
+    return {kind:'lose',mult:0,res:bag};
+  }
+
+  function slotBet() {
+    const b=S.slots.bet;
+    return b==='all'?Math.floor(S.ec):Math.min(b,Math.floor(S.ec));
+  }
+  function slotAffordable(v){return v==='all'?S.ec>=SL.minBet:S.ec>=v;}
+
+  function slotBuildPaytable() {
+    $('slotPay').innerHTML='<h3>PAYOUTS</h3>'+
+      SL.syms.slice().reverse().map(y=>`<div class="pay-row"><img alt="" src="${ASSET}${y.img}"><span>${y.name}<br><small>three in a row</small></span><span class="x">×${y.x}</span></div>`).join('')+
+      `<div class="pay-row"><span></span><span>Any pair<br><small>two matching</small></span><span class="x">×0.5</span></div>`+
+      '<p class="slot-note">Bet EC, pull the lever. After 4 losses in a row, the next spin always pays.</p>';
+  }
+  function slotRenderStats() {
+    const st=S.slots;
+    $('slotStats').innerHTML='<h3>YOUR LUCK</h3>'+
+      `<div class="stat-row"><span>Spins</span><b>${fmt(st.spins)}</b></div>`+
+      `<div class="stat-row"><span>Net winnings</span><b class="${st.net>0?'up':st.net<0?'down':''}">${st.net>0?'+':''}${fmt(st.net)}</b></div>`+
+      `<div class="stat-row"><span>Biggest win</span><b>${fmt(st.best)}</b></div>`+
+      `<div class="stat-row"><span>Losing streak</span><b>${st.lossStreak}</b></div>`+
+      '<p class="slot-note">Winnings go straight into your EC. EC you invest can never be gambled.</p>';
+  }
+  function slotRenderBets() {
+    const box=$('slotBets');
+    if(!box.children.length) {
+      box.innerHTML=SL.bets.map((b,i)=>`<button class="chip" data-i="${i}" data-nosnd="1">${b.l}</button>`).join('');
+      box.querySelectorAll('.chip').forEach(c=>{c.onclick=()=>{
+        if(SL.state!=='idle'||SL.countAnim)return;
+        S.slots.bet=SL.bets[+c.dataset.i].v;snd('betChip');slotUpdateUi();
+      };});
+    }
+    box.querySelectorAll('.chip').forEach((c,i)=>{
+      const b=SL.bets[i];
+      c.disabled=SL.state!=='idle'||!slotAffordable(b.v);
+      c.classList.toggle('on',S.slots.bet===b.v);
+    });
+  }
+  function slotUpdateUi() {
+    if(!slotAffordable(S.slots.bet)){
+      const ok=SL.bets.filter(b=>b.v!=='all'&&slotAffordable(b.v)).pop();
+      S.slots.bet=ok?ok.v:'all';
+    }
+    slotRenderBets();
+    const bet=slotBet(),idle=SL.state==='idle';
+    const sp=$('btnSpin');
+    const counting=SL.state==='count';
+    sp.disabled=idle?S.ec<SL.minBet:counting;
+    sp.classList.toggle('stop',!idle);
+    sp.textContent=counting?'COLLECTING...':!idle?'STOP':S.ec<SL.minBet?`NEED ${SL.minBet} EC`:`SPIN · ${fmt(bet)}`;
+    $('slotLever').disabled=!idle||S.ec<SL.minBet;
+    $('btnSlotsBack').disabled=!idle;
+    slotRenderStats();
+    if(!SL.countAnim)$('slotEc').textContent=fmt(S.ec)+' EC';
+  }
+
+  /* ----- reels ----- */
+  function slotSetup() {
+    document.querySelectorAll('#slotReels .reel').forEach((el,i)=>{
+      el.innerHTML='';
+      const cells=[];
+      for(let j=0;j<5;j++){const c=document.createElement('div');c.className='cell';c.innerHTML='<img alt="" src="">';el.appendChild(c);cells.push(c);}
+      const r=SL.reels[i]={el,cells,pos:i*2.5+.0,speed:0,phase:'done',lastTick:0,tick:0};
+      slotDraw(r);
+    });
+    const bulbs=$('slotBulbs');
+    if(!bulbs.children.length)for(let i=0;i<14;i++)bulbs.insertAdjacentHTML('beforeend',`<i class="bulb" style="--i:${i}"></i>`);
+  }
+  function slotDraw(r) {
+    const L=SL.strip.length,base=Math.floor(r.pos);
+    r.cells.forEach((c,j)=>{
+      const k=base-2+j+1;                       // symbol index shown by this cell
+      const y=(k-r.pos+1)*SL.cell;
+      c.style.transform=`translateY(${y.toFixed(1)}px)`;
+      const id=SL.strip[slMod(k,L)];
+      const img=c.firstChild;
+      if(img.dataset.s!==id){img.dataset.s=id;img.src=ASSET+slSym(id).img;}
+      c.dataset.k=k;
+    });
+  }
+  const easeOutBack=t=>{const c1=1.35,c3=c1+1;return 1+c3*Math.pow(t-1,3)+c1*Math.pow(t-1,2);};
+
+  function slotSpin() {
+    if(SL.state==='spinning'){slotSlam();return;}
+    if(SL.state!=='idle'||SL.countAnim)return;
+    const bet=slotBet();
+    if(bet<SL.minBet||bet>S.ec)return;
+    const out=slotRoll();
+    SL.out=out;SL.bet=bet;
+    S.ec-=bet;S.slots.spins++;
+    SL.state='spinning';
+    SL.t0=performance.now()/1000;
+    const quick=REDUCED_MOTION?.5:1;
+    // the third reel hangs in the air when the first two match: that's the suspense
+    SL.anticip=out.res[0]===out.res[1];
+    SL.stops=[1.1,1.65,2.2].map(x=>x*quick);
+    if(SL.anticip)SL.stops[2]=SL.stops[1]+(REDUCED_MOTION?.6:2.1);
+    SL.reels.forEach(r=>{r.phase='spin';r.speed=0;r.el.classList.remove('hot','winr');r.cells.forEach(c=>c.classList.remove('lit'));});
+    $('slotMachine').classList.remove('win','jackpot');
+    $('slotWin').className='slot-win';
+    $('slotMsg').textContent='GOOD LUCK...';$('slotAmt').textContent='-'+fmt(bet);
+    const lv=$('slotLever');lv.classList.remove('pull');void lv.offsetWidth;lv.classList.add('pull');
+    snd('slotLever');
+    slotUpdateUi();
+    $('slotEc').textContent=fmt(S.ec)+' EC';
+    SL.anticipPlayed=false;
+    SL.last=performance.now();
+    slotFxStart();
+    requestAnimationFrame(slotFrame);
+  }
+  function slotSlam() {
+    // pressing again while spinning stops the reels quickly
+    const now=performance.now()/1000-SL.t0;
+    SL.reels.forEach((r,i)=>{if(r.phase==='spin'||r.phase==='slow')SL.stops[i]=Math.min(SL.stops[i],now+.12+i*.2);});
+    SL.anticip=false;
+  }
+
+  function slotFrame(ts) {
+    if(SL.state!=='spinning')return;
+    const dt=Math.min(0.05,(ts-SL.last)/1000);SL.last=ts;
+    const now=performance.now()/1000-SL.t0;
+    SL.reels.forEach((r,i)=>{
+      if(r.phase==='spin'||r.phase==='slow') {
+        let target=16;
+        // reel 3 slows right down while the machine builds suspense
+        if(i===2&&SL.anticip&&now>SL.stops[1]+.1){
+          if(r.phase!=='slow'){r.phase='slow';r.el.classList.add('hot');if(!SL.anticipPlayed){SL.anticipPlayed=true;snd('slotAnticip');}}
+          target=4.5;
+        }
+        r.speed+=(target-r.speed)*(1-Math.exp(-dt*(target<10?3:9)));
+        r.pos-=r.speed*dt;
+        r.el.classList.toggle('fast',r.speed>9);
+        if(now>=SL.stops[i])slotLand(r,i);
+      } else if(r.phase==='land') {
+        const p=Math.min(1,(performance.now()/1000-r.landT)/r.landDur);
+        r.pos=r.from+(r.to-r.from)*easeOutBack(p);
+        if(p>=1){
+          r.pos=r.to;r.phase='done';r.el.classList.remove('fast','hot');
+          snd('reelStop');
+          const m=$('slotMachine');m.classList.remove('shake-s');void m.offsetWidth;m.classList.add('shake-s');
+        }
+      }
+      const idx=Math.floor(r.pos+.5);
+      if(idx!==r.tick){
+        r.tick=idx;
+        if(r.phase!=='done'&&ts-r.lastTick>38){r.lastTick=ts;snd('reelTick',i);}
+      }
+      slotDraw(r);
+    });
+    if(SL.reels.every(r=>r.phase==='done')){slotResolve();return;}
+    requestAnimationFrame(slotFrame);
+  }
+  function slotLand(r,i) {
+    // pick the strip position (below the current one) that shows the wanted symbol on the payline
+    const L=SL.strip.length,want=SL.out.res[i];
+    let idx=Math.floor(r.pos-3.7);
+    while(SL.strip[slMod(idx,L)]!==want)idx--;
+    r.from=r.pos;r.to=idx;
+    r.landDur=Math.max(.55,Math.min(1.5,.5+(r.from-r.to)*.075));
+    r.landT=performance.now()/1000;
+    r.phase='land';
+  }
+
+  /* ----- result ----- */
+  function slotResolve() {
+    const out=SL.out,bet=SL.bet;
+    const win=Math.round(bet*out.mult);
+    const net=win-bet;
+    S.ec+=win;S.totalEarned+=Math.max(0,net);
+    S.slots.net+=net;
+    S.slots.best=Math.max(S.slots.best,win);
+    S.slots.lossStreak=out.mult>=1?0:out.mult===0?S.slots.lossStreak+1:S.slots.lossStreak;
+    const w=$('slotWin'),m=$('slotMachine');
+    if(out.mult===0) {
+      w.className='slot-win lose pop';
+      $('slotMsg').textContent=['NO LUCK','SO CLOSE','NOT THIS TIME','TRY AGAIN'][Math.floor(Math.random()*4)];
+      $('slotAmt').textContent='-'+fmt(bet);
+      snd('slotLose');
+      SL.state='idle';slotUpdateUi();
+      return;
+    }
+    // a pair returns half the bet: still a loss, but it should feel like a near win
+    const tier=out.mult>=100?4:out.mult>=25?3:out.mult>=5?2:out.mult>=2?1:0;
+    const names=['PAIR!','WIN!','BIG WIN!','MEGA WIN!','JACKPOT!!!'];
+    w.className=`slot-win pop t${tier}`;
+    $('slotMsg').textContent=names[tier];
+    SL.reels.forEach((r,i)=>{
+      const ok=out.kind==='tri'||(out.kind==='pair'&&i!==out.odd);
+      if(ok){r.el.classList.add('winr');const c=r.cells.find(c=>+c.dataset.k===Math.round(r.pos));if(c)c.classList.add('lit');}
+    });
+    if(tier>=1)m.classList.add('win');
+    if(tier>=4)m.classList.add('jackpot');
+    snd('slotWin',tier);
+    const shake=['','shake-s','shake-m','shake-l','shake-l'][tier];
+    if(shake&&!REDUCED_MOTION){m.classList.remove('shake-s','shake-m','shake-l');void m.offsetWidth;m.classList.add(shake);}
+    if(tier>=3){const f=$('slotFlash');f.classList.remove('go');void f.offsetWidth;f.classList.add('go');}
+    slotBurst([16,48,110,240,520][tier],tier);
+    if(tier>=2)slotRain(tier===2?50:tier===3?110:220,tier>=4?4.5:2.2);
+    if(tier>=3)slotConfetti(tier===3?90:200);
+    slotCount(win,[.7,1.3,2.2,3.2,4.8][tier],tier);
+  }
+
+  // count the win up on the LCD while the EC total ticks up with it
+  function slotCount(win,dur,tier) {
+    SL.countAnim=true;SL.state='count';slotUpdateUi();
+    const ecStart=S.ec-win,t0=performance.now();
+    let lastTick=0;
+    const finish=()=>{
+      SL.countAnim=false;SL.state='idle';
+      $('slotAmt').textContent='+'+fmt(win);$('slotEc').textContent=fmt(S.ec)+' EC';
+      slotUpdateUi();
+    };
+    const step=ts=>{
+      if($('slots').classList.contains('hidden')){finish();return;}
+      const p=Math.min(1,(ts-t0)/(dur*1000));
+      const v=Math.round(win*(1-Math.pow(1-p,3)));
+      $('slotAmt').textContent='+'+fmt(v);
+      $('slotEc').textContent=fmt(ecStart+v)+' EC';
+      if(ts-lastTick>(tier>=3?55:85)&&p<1){lastTick=ts;snd('coinTick',p);}
+      if(p<1)requestAnimationFrame(step);else finish();
+    };
+    requestAnimationFrame(step);
+  }
+
+  /* ----- particles on the FX canvas ----- */
+  function slotFxStart() {
+    const cv=$('slotFx');
+    if(cv.width!==1280*R){cv.width=1280*R;cv.height=720*R;}
+    if(!SL.fxOn){SL.fxOn=true;SL.fxLast=performance.now();requestAnimationFrame(slotFxFrame);}
+  }
+  function slotBurst(n,tier) {
+    slotFxStart();
+    for(let i=0;i<n;i++) {
+      const a=-Math.PI/2+rand(-1.25,1.25),sp=rand(380,tier>=3?1250:900);
+      SL.fx.push({k:'coin',x:640+rand(-90,90),y:470,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,rot:rand(0,6),vr:rand(8,18),sz:rand(9,15),life:3.2});
+    }
+    for(let i=0;i<n/2;i++) {
+      const a=rand(0,Math.PI*2),sp=rand(120,520);
+      SL.fx.push({k:'spark',x:640,y:430,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,sz:rand(2,5),life:rand(.4,.9),max:.9});
+    }
+  }
+  function slotRain(n,secs) {
+    slotFxStart();
+    for(let i=0;i<n;i++)SL.fx.push({k:'coin',x:rand(0,1280),y:rand(-700,-20),vx:rand(-40,40),vy:rand(60,300),rot:rand(0,6),vr:rand(8,18),sz:rand(9,15),life:secs+rand(0,1.5),g:900});
+  }
+  function slotConfetti(n) {
+    slotFxStart();
+    const cols=['#ff5a4a','#ffd23f','#7fe08a','#6fb8ff','#f2a6d8','#ffffff'];
+    for(let i=0;i<n;i++)SL.fx.push({k:'conf',x:rand(0,1280),y:rand(-500,-10),vx:rand(-60,60),vy:rand(80,260),rot:rand(0,6),vr:rand(-9,9),w:rand(6,11),h:rand(3,6),c:cols[i%cols.length],life:rand(3,5),g:260});
+  }
+  function slotFxFrame(ts) {
+    const cv=$('slotFx'),c=cv.getContext('2d');
+    const dt=Math.min(0.05,(ts-SL.fxLast)/1000);SL.fxLast=ts;
+    c.setTransform(R,0,0,R,0,0);c.clearRect(0,0,1280,720);
+    SL.fx.forEach(p=>{
+      p.life-=dt;
+      p.vy+=(p.g||1500)*dt;
+      p.x+=p.vx*dt;p.y+=p.vy*dt;
+      if(p.rot!==undefined)p.rot+=(p.vr||0)*dt;
+    });
+    SL.fx=SL.fx.filter(p=>p.life>0&&p.y<780);
+    for(const p of SL.fx) {
+      if(p.k==='coin') {
+        c.save();c.translate(p.x,p.y);c.scale(Math.max(.12,Math.abs(Math.cos(p.rot))),1);
+        c.fillStyle='#d68a10';c.beginPath();c.arc(0,0,p.sz,0,7);c.fill();
+        c.fillStyle='#ffd23f';c.beginPath();c.arc(0,-1,p.sz*.84,0,7);c.fill();
+        c.strokeStyle='#d68a10';c.lineWidth=1.5;c.beginPath();c.arc(0,-1,p.sz*.55,0,7);c.stroke();
+        c.fillStyle='rgba(255,255,255,.75)';c.fillRect(-p.sz*.5,-p.sz*.6,p.sz*.28,p.sz*.5);
+        c.restore();
+      } else if(p.k==='conf') {
+        c.save();c.translate(p.x,p.y);c.rotate(p.rot);c.scale(1,Math.abs(Math.cos(p.rot*1.7))+.2);
+        c.fillStyle=p.c;c.fillRect(-p.w/2,-p.h/2,p.w,p.h);c.restore();
+      } else {
+        c.globalAlpha=Math.max(0,p.life/p.max);c.fillStyle='#fff6c2';
+        c.fillRect(Math.round(p.x),Math.round(p.y),p.sz,p.sz);c.globalAlpha=1;
+      }
+    }
+    const open=!$('slots').classList.contains('hidden');
+    if((SL.fx.length||SL.state!=='idle')&&open)requestAnimationFrame(slotFxFrame);
+    else {SL.fxOn=false;SL.fx.length=0;c.clearRect(0,0,1280,720);}
+  }
+
+  function openSlots() {
+    if(!SL.reels.length){slotBuildPaytable();slotSetup();}
+    SL.state='idle';SL.countAnim=false;
+    $('slotMsg').textContent='PLACE YOUR BET';$('slotAmt').textContent='';
+    $('slotWin').className='slot-win';
+    $('slotMachine').classList.remove('win','jackpot');
+    SL.reels.forEach(r=>r.el.classList.remove('hot','winr','fast'));
+    slotUpdateUi();
+    showOverlay('slots');
+  }
+  function closeSlots(){if(SL.state!=='idle'||SL.countAnim)return;SL.fx.length=0;refreshShop();showOverlay('shop');}
 
   /* ================= SKILL TREE ================= */
   // state: owned | avail (can buy now) | poor (unlocked, not enough EC) | locked (needs the previous skill or a planet milestone)
@@ -2350,6 +2685,13 @@
   $('btnSettingsPause').onclick=()=>openSettings('pause');
   $('btnSettingsBack').onclick=()=>showOverlay(settingsReturn);
   $('btnTree').onclick=goTree;
+  $('btnSlots').onclick=openSlots;
+  $('btnSlotsBack').onclick=closeSlots;
+  $('btnSpin').onclick=slotSpin;
+  $('slotLever').onclick=slotSpin;
+  window.addEventListener('keydown',e=>{
+    if(e.code==='Space'&&!$('slots').classList.contains('hidden')){e.preventDefault();slotSpin();}
+  });
   $('btnTreeBack').onclick=leaveTree;
   document.querySelectorAll('#shopTabs .tab').forEach(t=>{t.onclick=()=>{shopTab=t.dataset.tab;refreshShop();};});
   $('btnResume').onclick=resume;

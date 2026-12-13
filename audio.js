@@ -169,6 +169,41 @@
       else if (r === 'rare') { bell(79, t, .15, 1); bell(84, t + .09, .15, 1.1); bell(91, t + .18, .12, 1.2); }
       else { bell(79, t, .14, .8); osc('triangle', 700, 900, t, .1, .1); }
     },
+    /* ---------- Lucky Lagoon slot machine ---------- */
+    betChip(t) { osc('triangle', 800, 1100, t, .05, .1); nz(t, .02, .05, 'highpass', 4000, 0, 1); },
+    slotLever(t) {
+      for (let i = 0; i < 7; i++) osc('square', 900 - i * 70, 0, t + i * .035, .02, .06, null, { lp: 2500 });
+      osc('sine', 150, 55, t + .22, .22, .34); nz(t + .22, .12, .16, 'lowpass', 900, 200);
+      nz(t + .25, .5, .1, 'bandpass', 400, 2200, 1, null, { rise: true });
+    },
+    reelTick(t, a = 0) { osc('square', 1300 + a * 180, 1300 + a * 180, t, .018, .035, null, { lp: 4200 }); },
+    reelStop(t) { osc('sine', 190, 70, t, .14, .34); nz(t, .05, .2, 'bandpass', 1500, 600, 1.2); osc('square', 2100, 1800, t, .03, .05, null, { lp: 3500 }); },
+    slotAnticip(t) {
+      osc('sawtooth', 160, 780, t, 1.5, .08, null, { lp: 1800, glide: 1.5, attack: .2 });
+      osc('triangle', 320, 1560, t, 1.5, .06, null, { glide: 1.5, attack: .2 });
+      nz(t, 1.5, .12, 'bandpass', 500, 5000, 2, null, { rise: true });
+      for (let i = 0; i < 12; i++) osc('square', 600 + i * 90, 0, t + i * .125, .03, .05, null, { lp: 3000 });
+    },
+    slotLose(t) {
+      [[330, 0], [311, .2], [294, .4], [247, .62]].forEach(([f, d]) => osc('triangle', f, f * .985, t + d, .3, .14, null, { lp: 1400 }));
+      osc('sine', 90, 50, t + .62, .5, .2); nz(t + .1, .6, .05, 'lowpass', 600, 150, 1, null, { pink: true });
+    },
+    coinTick(t, a = 0) { const m = 84 + Math.round(clamp(a, 0, 1) * 12); osc('sine', mtof(m), mtof(m), t, .1, .07, null, { attack: .002 }); osc('square', mtof(m + 12), mtof(m + 12), t, .03, .02, null, { lp: 5000 }); },
+    slotWin(t, tier = 1) {
+      const rattle = (n, span, v) => { for (let i = 0; i < n; i++) { const d = rnd(0, span); osc('square', rnd(2200, 3700), 0, t + d, .03, v, null, { lp: 6500 }); if (i % 3 === 0) bell(rnd(88, 100) | 0, t + d, v * .8, .35); } };
+      if (tier <= 0) { bell(79, t, .13, .7); bell(84, t + .1, .13, .8); rattle(6, .4, .04); }
+      else if (tier === 1) { [72, 76, 79, 84, 88].forEach((m, i) => { osc('triangle', mtof(m), mtof(m), t + i * .08, .3, .16, null, { lp: 3500 }); bell(m + 12, t + i * .08, .06, .7); }); rattle(16, 1, .045); osc('sine', 90, 45, t, .3, .25); }
+      else if (tier === 2) {
+        [60, 64, 67, 72, 76, 79, 84, 88].forEach((m, i) => { osc('triangle', mtof(m), mtof(m), t + i * .07, .4, .17, null, { lp: 3500 }); bell(m + 12, t + i * .07, .07, 1); });
+        [72, 76, 79, 84].forEach(m => osc('triangle', mtof(m), mtof(m), t + .6, 1.4, .1, null, { lp: 2600, attack: .05 }));
+        rattle(34, 2, .05); osc('sine', 80, 38, t, .5, .38); nz(t + .55, 1, .1, 'highpass', 5000, 9000, 1, null, { rise: true });
+      } else {
+        [48, 55, 60, 64, 67, 72, 76, 79, 84, 88, 91].forEach((m, i) => { osc('triangle', mtof(m), mtof(m), t + i * .06, .55, .17, null, { lp: 3800 }); bell(m + 12, t + i * .06, .08, 1.3); });
+        [60, 64, 67, 72, 79].forEach(m => { osc('triangle', mtof(m), mtof(m), t + .75, 2.2, .11, null, { lp: 2800, attack: .06 }); osc('sawtooth', mtof(m) / 2, mtof(m) / 2, t + .75, 2.2, .03, null, { lp: 1200, attack: .1 }); });
+        rattle(70, 3.2, .05); osc('sine', 70, 32, t, .7, .45); nz(t, .7, .2, 'lowpass', 900, 120, 1);
+        if (tier >= 4) { osc('sawtooth', 500, 1200, t + 1, 1.2, .05, null, { lp: 2200, glide: .6, detune: 9 }); [91, 95, 100, 103].forEach((m, i) => bell(m, t + 1.2 + i * .12, .08, 1.6)); }
+      }
+    },
     hover(t) { osc('sine', 1000, 1000, t, .025, .04); },
     click(t) { osc('triangle', 700, 500, t, .06, .14); nz(t, .02, .06, 'highpass', 3000, 0, 1); },
     buy(t) { bell(88, t, .14, .7); bell(95, t + .07, .14, .9); nz(t, .2, .08, 'highpass', 6000, 9000, 1); for (let i = 0; i < 4; i++) osc('square', rnd(2500, 3500), 0, t + .12 + i * .035, .03, .04, null, { lp: 5000 }); },
